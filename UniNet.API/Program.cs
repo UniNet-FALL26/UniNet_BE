@@ -86,6 +86,16 @@ else
 }
 builder.Services.AddOptions<AssessorContractOptions>()
     .Bind(builder.Configuration.GetSection("AssessorOnboarding"))
+    .PostConfigure(o =>
+    {
+        if (string.IsNullOrWhiteSpace(o.TemplatePath))
+        {
+            o.TemplatePath = Path.Combine(builder.Environment.ContentRootPath, "Contracts", "assessor-agreement-v2.txt");
+            o.TemplateVersion = "ASSESSOR-AGREEMENT-V2";
+        }
+        if (string.IsNullOrWhiteSpace(o.SignatureStatement))
+            o.SignatureStatement = "Tôi xác nhận đã đọc và đồng ý với toàn bộ hợp đồng và các phụ lục.";
+    })
     .Validate(o => !o.Enabled || (
         Uri.TryCreate(o.PublicBaseUrl, UriKind.Absolute, out var uri) &&
         (uri.Scheme == "https" || (builder.Environment.IsDevelopment() && uri.IsLoopback && uri.Scheme == "http")) &&
@@ -207,6 +217,7 @@ builder.Services.AddSingleton<UniNet.API.Hubs.IWorkspaceConnectionTracker, UniNe
 builder.Services.AddScoped<UniNet.Application.Interfaces.IWorkspaceMemberRevoker, UniNet.API.Services.WorkspaceMemberRevoker>();
 builder.Services.AddScoped<ILiveKitTokenService, LiveKitTokenService>();
 builder.Services.AddScoped<UniNet.Application.Interfaces.ITransactionService, TransactionService>();
+builder.Services.AddScoped<UniNet.Application.Interfaces.IVerificationPaymentRenewalService, VerificationPaymentRenewalService>();
 builder.Services.AddHttpClient<UniNet.Application.Interfaces.IPaymentProvider, PayOSPaymentProvider>(client =>
     client.Timeout = TimeSpan.FromSeconds(30))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
