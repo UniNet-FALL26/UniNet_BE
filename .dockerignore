@@ -9,3 +9,13 @@ docs/
 *.md
 *.log
 .env*
+**/.env*
+**/*.pem
+**/*.pfx
+**/*.p12
+**/*.key
+**/key-*.xml
+**/*keyring*/**
+**/*key-ring*/**
+**/*-firebase-adminsdk-*.json
+**/firebase-service-account*.json
