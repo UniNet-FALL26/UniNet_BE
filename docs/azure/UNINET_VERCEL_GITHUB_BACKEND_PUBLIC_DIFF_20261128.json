@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "status": "PUBLIC_DIFF_UPDATED_NOT_APPLIED_DP_BLOCKED",
+  "target": {
+    "subscription": "395259d2-88e2-44e1-8d0e-4d0c4973fde7",
+    "resourceGroup": "rg-uninet-student",
+    "containerApp": "uninet-backend-api"
+  },
+  "proposedPublicBindings": {
+    "GitHub__ReturnTargets__expoWeb": "https://uninet-pearl.vercel.app/github/callback",
+    "GitHubApp__ReturnTargets__web": "https://uninet-pearl.vercel.app",
+    "GitHubApp__ReturnTargets__e2e": "https://uninet-pearl.vercel.app",
+    "Cors__Origins__0": "https://uninet-pearl.vercel.app"
+  },
+  "corsMergeRule": "Use index 0 only if still absent; otherwise preserve entries and append at next index",
+  "appE2eKeyMeaning": "Compatibility alias for source-default request, not E2E credentials or destination",
+  "preserveCallbacks": {
+    "GitHub__CallbackUrl": "https://uninet-backend-api.bravemoss-bc939933.southeastasia.azurecontainerapps.io/api/github/oauth/callback",
+    "GitHubApp__CallbackUrl": "https://uninet-backend-api.bravemoss-bc939933.southeastasia.azurecontainerapps.io/api/github/app/authorization/callback"
+  },
+  "keepDisabled": [
+    "GitHubApp__Enabled",
+    "GitHubApp__ValidateDeployment",
+    "GitHubSync__Enabled",
+    "GitHubSync__ManualEnqueueEnabled",
+    "GitHubSync__ScopedManual__Enabled",
+    "BackgroundWorkers__Enabled"
+  ],
+  "blockingConditions": [
+    "DATA_PROTECTION_RESTART_COMPATIBILITY_NOT_VERIFIED",
+    "OAUTH_VERCEL_CALLBACK_ARTIFACT_NOT_FOUND",
+    "GITHUB_CREDENTIAL_BINDINGS_MISSING"
+  ],
+  "containsSecrets": false,
+  "executed": false,
+  "imageUpdate": false,
+  "frontendWrites": false,
+  "appReturnDecision": "User explicitly requests App returns to Vercel root; account OAuth remains /github/callback",
+  "azureFullReadPreflight": "PASSED_IN_CLOUD_SHELL_20261128_NO_MUTATION"
+}

@@ -27,6 +27,7 @@ function Invoke-UniNetArm {
     $prefix='/subscriptions/'+$script:UniNetSubscription+'/resourceGroups/'+$script:UniNetResourceGroup+'/'
     $storageProvider='/subscriptions/'+$script:UniNetSubscription+'/providers/Microsoft.Storage'
     $providerOperation=($uri.AbsolutePath -eq $storageProvider -and $Method -eq 'GET') -or
+        ($Method -eq 'GET' -and $uri.AbsolutePath -in @(($storageProvider+'/skus'),($storageProvider+'/locations/southeastasia/usages'))) -or
         ($uri.AbsolutePath -eq ($storageProvider+'/register') -and $Method -eq 'POST') -or
         ($uri.AbsolutePath -eq ($storageProvider+'/checkNameAvailability') -and $Method -eq 'POST')
     if($uri.Scheme -ne 'https' -or $uri.Host -ne 'management.azure.com' -or $uri.UserInfo -or $uri.Fragment -or
@@ -39,12 +40,37 @@ function Invoke-UniNetArm {
     # Returning a short-lived token does not change the app/template; never render this response.
     $readConsoleToken=$Method -eq 'POST' -and $uri.AbsolutePath -eq (([Uri]$script:UniNetAppUrl).AbsolutePath+'/getAuthToken')
     if($Method -ne 'GET' -and !$readSecret -and !$readNameAvailability -and !$readConsoleToken -and !$AllowWrite){throw 'Remote write requires explicit guarded deployment approval.'}
-    $handler=[Net.Http.HttpClientHandler]::new();$handler.AllowAutoRedirect=$false
+    if($Context.Transport -eq 'WindowsCurl'){
+        # Alternative validated Windows TLS client. Secrets travel over stdin, never argv/files.
+        function Quote-Curl([string]$Value){'"'+$Value.Replace('\','\\').Replace('"','\"').Replace("`r",'\r').Replace("`n",'\n')+'"'}
+        $lines=@(('url = '+(Quote-Curl $Url)),('request = '+(Quote-Curl $Method)),
+            ('header = '+(Quote-Curl ('Authorization: Bearer '+$Context.Token))),
+            'max-time = 40','write-out = "\n__UNINET_HTTP_STATUS__%{http_code}"')
+        if($ETag){$lines+=('header = '+(Quote-Curl ('If-Match: '+$ETag)))}
+        if($null -ne $Body){$lines+=('header = "Content-Type: application/json"');$lines+=('data = '+(Quote-Curl ($Body|ConvertTo-Json -Depth 100 -Compress)))}
+        $raw=(($lines -join "`n")|& curl.exe --config - --silent --show-error --http1.1 --no-sessionid 2>&1|Out-String)
+        if($LASTEXITCODE -ne 0){
+            if($Method -eq 'GET' -or $readSecret -or $readNameAvailability -or $readConsoleToken){throw 'CURL_READ_FAILED: response withheld; TLS verification retained.'}
+            throw 'WRITE_OUTCOME_UNCERTAIN: inspect durable resource state before another write.'
+        }
+        $match=[regex]::Match($raw,'(?s)\A(?<body>.*)\r?\n__UNINET_HTTP_STATUS__(?<status>[0-9]{3})\s*\z')
+        if(!$match.Success){throw 'HTTP outcome unreadable; response withheld; inspect state before write retry.'}
+        $status=[int]$match.Groups['status'].Value;$content=$match.Groups['body'].Value
+        if($status -lt 200 -or $status -ge 300){
+            $safeCode='WITHHELD';try{$candidate=[string](($content|ConvertFrom-Json).error.code);if($candidate -match '^[A-Za-z][A-Za-z0-9]{0,80}$'){$safeCode=$candidate}}catch{}
+            throw ('ARM_HTTP_REJECTED: HTTP '+$status+'; code '+$safeCode+'; no automatic retry.')
+        }
+        $document=if($content.Trim()){$content|ConvertFrom-Json -Depth 100}else{$null}
+        return [pscustomobject]@{Document=$document;Status=$status;ETag=$null;AsyncOperation=$null}
+    }
+    # Full TLS handshakes avoid the observed Windows resumption/reset failure.
+    # Certificate/hostname validation and protocol selection remain platform defaults.
+    $handler=[Net.Http.SocketsHttpHandler]::new();$handler.AllowAutoRedirect=$false;$handler.SslOptions.AllowTlsResume=$false
     $client=[Net.Http.HttpClient]::new($handler);$client.Timeout=[TimeSpan]::FromSeconds(40)
     try{
         $attempts=if($Method -eq 'GET' -or $readSecret -or $readNameAvailability -or $readConsoleToken){3}else{1}
         for($attempt=0;$attempt -lt $attempts;$attempt++){
-            $response=$null;$status=$null
+            $response=$null;$status=$null;$safeArmCode=$null
             $request=[Net.Http.HttpRequestMessage]::new([Net.Http.HttpMethod]::new($Method),$uri)
             $request.Headers.Authorization=[Net.Http.Headers.AuthenticationHeaderValue]::new('Bearer',$Context.Token)
             if($ETag){[void]$request.Headers.TryAddWithoutValidation('If-Match',$ETag)}
@@ -54,6 +80,7 @@ function Invoke-UniNetArm {
                 $content=$response.Content.ReadAsStringAsync().GetAwaiter().GetResult()
                 if(!$response.IsSuccessStatusCode){
                     $status=[int]$response.StatusCode
+                    try{$errorDocument=$content|ConvertFrom-Json -Depth 20;$candidateCode=[string]$errorDocument.error.code;if($candidateCode -match '^[A-Za-z][A-Za-z0-9]{0,80}$'){$safeArmCode=$candidateCode}}catch{}
                     if($Method -eq 'GET' -and $status -ge 500 -and $attempt -lt $attempts-1){Start-Sleep -Seconds ($attempt+1);continue}
                     throw "ARM request rejected with HTTP $status; body omitted."
                 }
@@ -62,7 +89,10 @@ function Invoke-UniNetArm {
                 if($response.Headers.Contains('Azure-AsyncOperation')){$async=@($response.Headers.GetValues('Azure-AsyncOperation'))[0]}
                 return [pscustomobject]@{Document=$document;ETag=[string]$response.Headers.ETag;AsyncOperation=$async;Status=[int]$response.StatusCode}
             }catch{
-                if($Method -ne 'GET' -and !$readSecret -and !$readNameAvailability -and !$readConsoleToken){throw 'WRITE_OUTCOME_UNCERTAIN_OR_REJECTED: refresh ARM state before retry; no automatic retry or rollback.'}
+                if($Method -ne 'GET' -and !$readSecret -and !$readNameAvailability -and !$readConsoleToken){
+                    $http=if($status){[string]$status}else{'UNKNOWN'};$code=if($safeArmCode){$safeArmCode}else{'WITHHELD_OR_NONE'}
+                    throw ('WRITE_OUTCOME_UNCERTAIN_OR_REJECTED: HTTP '+$http+'; code '+$code+'; refresh ARM state before retry; no automatic retry or rollback.')
+                }
                 if($attempt -ge $attempts-1){
                     $kind=$_.Exception.GetType().Name
                     throw "ARM read failed (HTTP $status, $kind); no TLS bypass; response and credentials omitted."

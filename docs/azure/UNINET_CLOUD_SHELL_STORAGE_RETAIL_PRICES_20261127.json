@@ -1,0 +1,56 @@
+{
+  "source": "Azure Retail Prices API",
+  "filter": "serviceName eq 'Storage' and armRegionName eq 'southeastasia' and priceType eq 'Consumption' and contains(productName, 'Files') and contains(skuName, 'Hot LRS')",
+  "currency": "USD",
+  "items": [
+    {
+      "productName": "Files v2",
+      "skuName": "Hot LRS",
+      "meterName": "Hot LRS Data Stored",
+      "retailPrice": 0.0276,
+      "unitOfMeasure": "1 GB/Month",
+      "effectiveStartDate": "2020-05-01T00:00:00Z"
+    },
+    {
+      "productName": "Files v2",
+      "skuName": "Hot LRS",
+      "meterName": "Hot Other Operations",
+      "retailPrice": 0.0052,
+      "unitOfMeasure": "10K",
+      "effectiveStartDate": "2019-07-05T00:00:00Z"
+    },
+    {
+      "productName": "Files v2",
+      "skuName": "Hot LRS",
+      "meterName": "Hot Read Operations",
+      "retailPrice": 0.0052,
+      "unitOfMeasure": "10K",
+      "effectiveStartDate": "2019-07-05T00:00:00Z"
+    },
+    {
+      "productName": "Files v2",
+      "skuName": "Hot LRS",
+      "meterName": "LRS Metadata",
+      "retailPrice": 0.0286,
+      "unitOfMeasure": "1 GB/Month",
+      "effectiveStartDate": "2019-07-05T00:00:00Z"
+    },
+    {
+      "productName": "Files v2",
+      "skuName": "Hot LRS",
+      "meterName": "Hot LRS Write Operations",
+      "retailPrice": 0.065,
+      "unitOfMeasure": "10K",
+      "effectiveStartDate": "2019-07-05T00:00:00Z"
+    },
+    {
+      "productName": "Files v2",
+      "skuName": "Hot LRS",
+      "meterName": "Hot LRS List Operations",
+      "retailPrice": 0.065,
+      "unitOfMeasure": "10K",
+      "effectiveStartDate": "2019-07-05T00:00:00Z"
+    }
+  ],
+  "nextPage": false
+}

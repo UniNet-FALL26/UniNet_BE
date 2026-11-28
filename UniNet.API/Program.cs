@@ -257,6 +257,7 @@ var figmaOrigins = phase3E2EEnvironment
 
 var allowedOrigins = origins
     .Concat(figmaOrigins)
+    .Concat(phase3E2EEnvironment ? Array.Empty<string>() : new[] { "https://uninet-pearl.vercel.app" })
     .Distinct(StringComparer.OrdinalIgnoreCase)
     .ToArray();
 

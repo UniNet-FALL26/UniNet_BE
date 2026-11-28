@@ -1,0 +1,22 @@
+{
+  "status": "PREPARED_NOT_APPROVED_NOT_EXECUTED",
+  "subscription": "395259d2-88e2-44e1-8d0e-4d0c4973fde7",
+  "resourceGroup": "rg-uninet-student",
+  "location": "southeastasia",
+  "resourcesRequiringApproval": [
+    { "operation": "Register Microsoft.Storage", "scope": "subscription", "currently": "NotRegistered" },
+    { "type": "Microsoft.Storage/storageAccounts", "name": "stuninetdp395259d2", "kind": "StorageV2", "sku": "Standard_LRS", "network": "Authenticated public endpoint; not anonymous file access", "secureTransfer": true, "minimumTls": "TLS1_2", "sharedKey": true, "anonymousBlobAccess": false },
+    { "type": "Microsoft.Storage/storageAccounts/fileServices/shares", "name": "stuninetdp395259d2/default/github-keyring", "quotaGiB": 1, "protocol": "SMB", "tier": "Hot", "billingModel": "HDD pay-as-you-go, not provisioned v2" },
+    { "type": "Microsoft.App/managedEnvironments/storages", "name": "uninet-env/uninet-dp-smb", "accessMode": "ReadWrite", "credential": "Storage key in platform storage definition only; never report/env/template output" },
+    { "type": "Microsoft.App/jobs", "name": "uninet-dp-rehearsal", "trigger": "Manual", "executions": 2, "cpu": 0.5, "memoryGiB": 1, "timeoutSeconds": 120, "automaticRetries": 0, "ingress": "none" }
+  ],
+  "externalArtifactApproval": "Build/review/publish a separate synthetic-only image; immutable digest mandatory before job template generation",
+  "mount": { "path": "/mnt/uninet/github-keyring", "uid": 1654, "gid": 1654, "options": "uid=1654,gid=1654,dir_mode=0700,file_mode=0600,vers=3.1.1,nosharesock,cache=strict,actimeo=1", "verifiedOnAzure": false },
+  "rehearsal": { "namespace": "rehearsal/<unique-approved-id>", "productionBackupRead": false, "productionKeyTransfer": false, "productionAppUpdated": false, "phaseA": "seed in execution A", "phaseB": "verify in a distinct execution B after A succeeded", "mustVerify": ["UID/GID", "SMB read/write/create and private modes", "persistent key membership", "GitHub and Assessor synthetic Unprotect", "wrong purpose/application rejection", "no production revision drift"] },
+  "productionTemplateProposalLaterOnly": { "GitHub__KeyRingPath": "/mnt/uninet/github-keyring", "Cors__Origins__0": "http://localhost:8081", "volumeName": "uninet-dp-ring", "storageName": "uninet-dp-smb", "doNotSet": ["AssessorOnboarding__KeyRingPath", "new discriminator/purpose", "new certificate without compatibility review", "GitHub/App/Sync/workers enabled"] },
+  "rolloutMode": "Current mode Single; recommend separately approved Multiple/zero-candidate-traffic window with temporary extra compute. No mode change in this task.",
+  "rollback": "Do not blindly restore ephemeral template. Keep old serving revision during approved canary or prepare a verified rollback template retaining persistent ring and original image digest.",
+  "prerequisites": ["Fresh name/SKU/quota/policy/MFA preflight after approved provider registration", "No automatic tier/quota/name fallback", "SMB/network rehearsal success before production transfer", "Separate approval for production backup restoration/transfer", "Actual source/image discriminator compatibility", "Private recovery escrow decision for DPAPI backup"],
+  "historicalAssessorCiphertexts": "Preserve all six; four required IDs still unresolved",
+  "azureWritesPerformed": 0
+}

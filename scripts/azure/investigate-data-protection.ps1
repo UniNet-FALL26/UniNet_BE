@@ -3,6 +3,7 @@ param(
     [Parameter(Mandatory)][string]$InventoryDll,
     [string]$RepositoryRoot=(Resolve-Path (Join-Path $PSScriptRoot '../..')).Path,
     [switch]$IncludeFeE2E,
+    [switch]$SearchUniNetStores,
     [string]$OutputPath
 )
 $ErrorActionPreference='Stop'
@@ -21,7 +22,8 @@ $candidates=[ordered]@{
     WindowsDefault=(Join-Path $env:LOCALAPPDATA 'ASP.NET/DataProtection-Keys')
     ConfiguredE2E=(Resolve-RingPath $e2e.Values['GitHub__KeyRingPath'])
 }
-foreach($folder in @('UniNetGitHubAppStep6E2E','UniNetGitHubFrontendE2E','UniNetPhase3E2E')){
+$storeNames=if($SearchUniNetStores){@(Get-ChildItem -LiteralPath $env:LOCALAPPDATA -Directory -Filter 'UniNet*'|ForEach-Object {$_.Name})}else{@('UniNetGitHubAppStep6E2E','UniNetGitHubFrontendE2E','UniNetPhase3E2E')}
+foreach($folder in $storeNames){
     $path=Join-Path $env:LOCALAPPDATA $folder
     if(Test-Path -LiteralPath $path){
         $directories=@(Get-ChildItem -LiteralPath $path -Recurse -File -Filter 'key-*.xml' -ErrorAction SilentlyContinue|ForEach-Object{$_.DirectoryName}|Sort-Object -Unique)

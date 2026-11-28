@@ -1,0 +1,34 @@
+{
+  "status": "PROPOSED_NOT_EXECUTED",
+  "scope": "Read/export current runtime ring into encrypted local backup; no Azure config write",
+  "target": {
+    "app": "uninet-backend-api",
+    "resourceGroup": "rg-uninet-student",
+    "lastObservedRevision": "uninet-backend-api--0000003",
+    "sourceDirectory": "/home/app/.aspnet/DataProtection-Keys",
+    "expectedCandidateKeyCount": 1,
+    "allowedFiles": ["key-<GUID>.xml", "Data Protection revocation XML, if present after metadata review"]
+  },
+  "destination": "%LOCALAPPDATA%/UniNetAzureKeyBackups/<fresh-revision>-<UTC>-<random>.dpapi",
+  "protection": {
+    "transport": "Azure authorized console WSS with certificate validation; no CLI debug/raw frame logging",
+    "localAtRest": "Windows CurrentUser DPAPI; plaintext only in bounded process memory",
+    "acl": "Current user and SYSTEM only; inheritance disabled; reject reparse points/existing destination",
+    "repositoryPublicArtifacts": "Forbidden",
+    "integrity": "Checksum encrypted artifact; decrypt envelope and byte-compare source in RAM after approved capture",
+    "portabilityLimit": "Requires original Windows user profile/DPAPI dependencies; a separately approved recovery escrow is needed for machine-loss resilience"
+  },
+  "guards": [
+    "Fresh healthy revision/replica/container, workers-off and protected-reference checks",
+    "Reject source symlinks, non-regular files, unexpected names, path traversal and size/count drift",
+    "Do not deserialize external XML entities",
+    "No production Assessor/OAuth ciphertext decryption, edits or resets",
+    "No filesystem writes to Azure container, no restart, no mount, no resource creation",
+    "No automatic restart-safety proof; historical four required key IDs remain unresolved",
+    "Execution/restore rehearsal requires scoped approval; local envelope fixture is not a real backup"
+  ],
+  "implementation": "scripts/azure/probe-runtime-keyring.ps1 -BackupCurrentRing (explicit approval + fresh ExpectedHealthyRevision required)",
+  "localReceiverFixture": "scripts/azure/test-key-backup-envelope.ps1",
+  "productionKeyExported": false,
+  "specificApprovalRequired": true
+}

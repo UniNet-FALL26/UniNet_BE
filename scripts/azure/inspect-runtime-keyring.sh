@@ -3,6 +3,7 @@
 # Output is limited to UID, known path settings, key IDs and encryption presence.
 set -f
 printf 'UID|%s\n' "$(id -u)"
+printf 'GID|%s\n' "$(id -g)"
 for name in HOME XDG_DATA_HOME GitHub__KeyRingPath AssessorOnboarding__KeyRingPath; do
     value=$(printenv "$name" 2>/dev/null || true)
     [ -z "$value" ] || printf 'PATH|%s|%s\n' "$name" "$value"
@@ -19,4 +20,8 @@ while IFS= read -r file; do
     grep -Eq '<encryptedSecret|<EncryptedData' "$file" && encrypted=yes
     printf 'KEY|%s|%s|%s\n' "$key_id" "$encrypted" "$file"
 done
+# Exact default-ring entry metadata for approved backup drift detection. No file contents.
+ring=/home/app/.aspnet/DataProtection-Keys
+[ -d "$ring" ] && [ ! -L "$ring" ] || exit 24
+find "$ring" -mindepth 1 -maxdepth 1 -printf 'RING_FILE|%f|%s|%T@|%y\n' | sort
 printf 'UNINET_METADATA_DONE\n'

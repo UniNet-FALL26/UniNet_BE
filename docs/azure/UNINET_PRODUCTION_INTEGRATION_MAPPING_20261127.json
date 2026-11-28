@@ -1,0 +1,1712 @@
+{
+  "schemaVersion": 1,
+  "target": {
+    "subscription": "395259d2-88e2-44e1-8d0e-4d0c4973fde7",
+    "resourceGroup": "rg-uninet-student",
+    "app": "uninet-backend-api",
+    "environment": "uninet-env"
+  },
+  "observedAt": "2026-11-27T09:44:59.976393+00:00",
+  "revisionBefore": "uninet-backend-api--0000003",
+  "revisionAfter": "uninet-backend-api--0000003",
+  "runtimeEnvironmentCount": 16,
+  "secretNameCount": 6,
+  "configurationFamilyCount": 137,
+  "valuesIncluded": false,
+  "runtimeBindingWrites": 0,
+  "modulesActivated": 0,
+  "cloudinaryState": "THREE_SECRETS_PERSISTED_UNBOUND_CONTROLLER_STOP_RECONCILE",
+  "geminiState": "NOT_STAGED",
+  "dataProtectionRestartSafety": "NOT_VERIFIED",
+  "contract": [
+    {
+      "canonicalKey": "AllowedHosts",
+      "environmentVariable": "AllowedHosts",
+      "sources": [
+        "UniNet.API/appsettings.json:22"
+      ],
+      "type": "string",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "ASPNETCORE_CONTENTROOT",
+      "environmentVariable": "ASPNETCORE_CONTENTROOT",
+      "sources": [
+        "scripts/start-github-frontend-e2e.ps1:68"
+      ],
+      "type": "string",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "ASPNETCORE_ENVIRONMENT",
+      "environmentVariable": "ASPNETCORE_ENVIRONMENT",
+      "sources": [
+        "UniNet.API/Properties/launchSettings.json:10"
+      ],
+      "type": "string",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": true,
+      "disposition": "PRESERVE_EXISTING_RUNTIME"
+    },
+    {
+      "canonicalKey": "ASPNETCORE_HTTP_PORTS",
+      "environmentVariable": "ASPNETCORE_HTTP_PORTS",
+      "sources": [
+        "Dockerfile:13"
+      ],
+      "type": "string",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "ASPNETCORE_URLS",
+      "environmentVariable": "ASPNETCORE_URLS",
+      "sources": [
+        "Dockerfile:19"
+      ],
+      "type": "string",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": true,
+      "disposition": "PRESERVE_EXISTING_RUNTIME"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:Brevo:ApiKey",
+      "environmentVariable": "AssessorOnboarding__Brevo__ApiKey",
+      "sources": [
+        "UniNet.API/Services/AssessorBrevoSender.cs:10"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:Brevo:From",
+      "environmentVariable": "AssessorOnboarding__Brevo__From",
+      "sources": [
+        "UniNet.API/Services/AssessorBrevoSender.cs:11"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:CompanyAddress",
+      "environmentVariable": "AssessorOnboarding__CompanyAddress",
+      "sources": [
+        "UniNet.Application/Services/AssessorContractContracts.cs:19"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:CompanyEmail",
+      "environmentVariable": "AssessorOnboarding__CompanyEmail",
+      "sources": [
+        "UniNet.Application/Services/AssessorContractContracts.cs:22"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:CompanyName",
+      "environmentVariable": "AssessorOnboarding__CompanyName",
+      "sources": [
+        "UniNet.Application/Services/AssessorContractContracts.cs:17"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:CompanyPhone",
+      "environmentVariable": "AssessorOnboarding__CompanyPhone",
+      "sources": [
+        "UniNet.Application/Services/AssessorContractContracts.cs:23"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:CompanyTaxCode",
+      "environmentVariable": "AssessorOnboarding__CompanyTaxCode",
+      "sources": [
+        "UniNet.Application/Services/AssessorContractContracts.cs:18"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:Enabled",
+      "environmentVariable": "AssessorOnboarding__Enabled",
+      "sources": [
+        "UniNet.API/Program.cs:114",
+        "UniNet.API/Program.cs:123",
+        "UniNet.Application/Services/AssessorContractContracts.cs:11"
+      ],
+      "type": "bool",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": true,
+      "disposition": "PRESERVE_EXISTING_RUNTIME"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:FontPath",
+      "environmentVariable": "AssessorOnboarding__FontPath",
+      "sources": [
+        "UniNet.Application/Services/AssessorContractContracts.cs:16"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:KeyRingPath",
+      "environmentVariable": "AssessorOnboarding__KeyRingPath",
+      "sources": [
+        "UniNet.API/Program.cs:106",
+        "UniNet.API/Program.cs:139"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:MailProvider",
+      "environmentVariable": "AssessorOnboarding__MailProvider",
+      "sources": [
+        "UniNet.API/Program.cs:72"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:MinimumWithdrawalAmount",
+      "environmentVariable": "AssessorOnboarding__MinimumWithdrawalAmount",
+      "sources": [
+        "UniNet.Application/Services/AssessorContractContracts.cs:24"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:PaymentProcessingDays",
+      "environmentVariable": "AssessorOnboarding__PaymentProcessingDays",
+      "sources": [
+        "UniNet.Application/Services/AssessorContractContracts.cs:25"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:PublicBaseUrl",
+      "environmentVariable": "AssessorOnboarding__PublicBaseUrl",
+      "sources": [
+        "UniNet.Application/Services/AssessorContractContracts.cs:12"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:RepresentativeName",
+      "environmentVariable": "AssessorOnboarding__RepresentativeName",
+      "sources": [
+        "UniNet.Application/Services/AssessorContractContracts.cs:20"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:RepresentativePosition",
+      "environmentVariable": "AssessorOnboarding__RepresentativePosition",
+      "sources": [
+        "UniNet.Application/Services/AssessorContractContracts.cs:21"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:SignatureStatement",
+      "environmentVariable": "AssessorOnboarding__SignatureStatement",
+      "sources": [
+        "UniNet.Application/Services/AssessorContractContracts.cs:26"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:Smtp:From",
+      "environmentVariable": "AssessorOnboarding__Smtp__From",
+      "sources": [
+        "UniNet.API/Services/AssessorContractWorker.cs:14"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:Smtp:Host",
+      "environmentVariable": "AssessorOnboarding__Smtp__Host",
+      "sources": [
+        "UniNet.API/Services/AssessorContractWorker.cs:12"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:Smtp:Password",
+      "environmentVariable": "AssessorOnboarding__Smtp__Password",
+      "sources": [
+        "UniNet.API/Services/AssessorContractWorker.cs:16"
+      ],
+      "type": "string?",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:Smtp:PickupDirectory",
+      "environmentVariable": "AssessorOnboarding__Smtp__PickupDirectory",
+      "sources": [
+        "UniNet.API/Services/AssessorContractWorker.cs:17"
+      ],
+      "type": "string?",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:Smtp:Port",
+      "environmentVariable": "AssessorOnboarding__Smtp__Port",
+      "sources": [
+        "UniNet.API/Services/AssessorContractWorker.cs:13"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:Smtp:Username",
+      "environmentVariable": "AssessorOnboarding__Smtp__Username",
+      "sources": [
+        "UniNet.API/Services/AssessorContractWorker.cs:15"
+      ],
+      "type": "string?",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:StoragePath",
+      "environmentVariable": "AssessorOnboarding__StoragePath",
+      "sources": [
+        "UniNet.Application/Services/AssessorContractContracts.cs:13"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:TemplatePath",
+      "environmentVariable": "AssessorOnboarding__TemplatePath",
+      "sources": [
+        "UniNet.Application/Services/AssessorContractContracts.cs:14"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "AssessorOnboarding:TemplateVersion",
+      "environmentVariable": "AssessorOnboarding__TemplateVersion",
+      "sources": [
+        "UniNet.Application/Services/AssessorContractContracts.cs:15"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "BackgroundWorkers:Enabled",
+      "environmentVariable": "BackgroundWorkers__Enabled",
+      "sources": [
+        "UniNet.API/Services/RuntimeWorkerRegistration.cs:10",
+        "UniNet.Application/Services/GitContributionAdjustmentService.cs:16"
+      ],
+      "type": "bool",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": true,
+      "disposition": "PRESERVE_EXISTING_RUNTIME"
+    },
+    {
+      "canonicalKey": "Cloudinary:ApiKey",
+      "environmentVariable": "Cloudinary__ApiKey",
+      "sources": [
+        "UniNet.API/Services/CloudinaryImageStorage.cs:41"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "SECRET_PERSISTED_UNBOUND_CONTROLLER_STOP_RECONCILE",
+      "stagedUnboundSecretName": "uninet-cloudinary-apikey-20261127p1"
+    },
+    {
+      "canonicalKey": "Cloudinary:ApiSecret",
+      "environmentVariable": "Cloudinary__ApiSecret",
+      "sources": [
+        "UniNet.API/Services/CloudinaryImageStorage.cs:41"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "SECRET_PERSISTED_UNBOUND_CONTROLLER_STOP_RECONCILE",
+      "stagedUnboundSecretName": "uninet-cloudinary-apisecret-20261127p1"
+    },
+    {
+      "canonicalKey": "Cloudinary:CloudName",
+      "environmentVariable": "Cloudinary__CloudName",
+      "sources": [
+        "UniNet.Application/Services/UploadedDocumentContentReader.cs:49",
+        "UniNet.API/Services/CloudinaryImageStorage.cs:41"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "SECRET_PERSISTED_UNBOUND_CONTROLLER_STOP_RECONCILE",
+      "stagedUnboundSecretName": "uninet-cloudinary-cloudname-20261127p1"
+    },
+    {
+      "canonicalKey": "ConnectionStrings:UniNet",
+      "environmentVariable": "ConnectionStrings__UniNet",
+      "sources": [
+        "UniNet.API/Program.cs:54",
+        "UniNet.Infrastructure/Data/UniNetDbContextFactory.cs:10"
+      ],
+      "type": "connection-string",
+      "requiredCondition": "Startup required",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": true,
+      "disposition": "PRESERVE_EXISTING_RUNTIME",
+      "existingSecretRef": "neon-connection"
+    },
+    {
+      "canonicalKey": "Cors:Origins:{index}",
+      "environmentVariable": "Cors__Origins__{index}",
+      "sources": [
+        "UniNet.API/Program.cs:249"
+      ],
+      "type": "string",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "PROPOSE_LOCALHOST_8081_NO_RUNTIME_WRITE"
+    },
+    {
+      "canonicalKey": "DOTNET_ENVIRONMENT",
+      "environmentVariable": "DOTNET_ENVIRONMENT",
+      "sources": [
+        "UniNet.API/Program.cs:14"
+      ],
+      "type": "string",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "Firebase:ServiceAccountJson",
+      "environmentVariable": "Firebase__ServiceAccountJson",
+      "sources": [
+        "UniNet.API/Services/FcmChatPushSender.cs:17",
+        "UniNet.API/Services/FcmChatPushSender.cs:21"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "BLOCKED_BY_PROVIDER_CREDENTIAL_OR_APPROVED_CLIENT_CONFIGURATION"
+    },
+    {
+      "canonicalKey": "Firebase:ServiceAccountPath",
+      "environmentVariable": "Firebase__ServiceAccountPath",
+      "sources": [
+        "UniNet.API/Services/FcmChatPushSender.cs:18",
+        "UniNet.API/Services/FcmChatPushSender.cs:22"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "BLOCKED_BY_PROVIDER_CREDENTIAL_OR_APPROVED_CLIENT_CONFIGURATION"
+    },
+    {
+      "canonicalKey": "Gemini:ApiKey",
+      "environmentVariable": "Gemini__ApiKey",
+      "sources": [
+        "UniNet.API/Services/GeminiPortraitProcessor.cs:15",
+        "UniNet.Application/Services/GeminiModerationService.cs:28",
+        "UniNet.Application/Services/GeminiModerationService.cs:130",
+        "UniNet.Application/Services/GeminiProjectInformationExtractor.cs:17"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: AI requests; model optional",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "PROVIDER_AUTH_VERIFIED_LOCALLY_STAGING_NOT_ATTEMPTED"
+    },
+    {
+      "canonicalKey": "Gemini:Model",
+      "environmentVariable": "Gemini__Model",
+      "sources": [
+        "UniNet.Application/Services/GeminiModerationService.cs:29",
+        "UniNet.Application/Services/GeminiModerationService.cs:131",
+        "UniNet.Application/Services/GeminiProjectInformationExtractor.cs:13",
+        "UniNet.Application/Services/ProjectHubService.Moderation.cs:60",
+        "UniNet.Application/Services/ProjectModerationService.cs:194",
+        "UniNet.Application/Services/ProjectModerationService.cs:195"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: AI requests; model optional",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PROVIDER_AUTH_VERIFIED_LOCALLY_STAGING_NOT_ATTEMPTED"
+    },
+    {
+      "canonicalKey": "Gemini:PortraitModel",
+      "environmentVariable": "Gemini__PortraitModel",
+      "sources": [
+        "UniNet.API/Services/GeminiPortraitProcessor.cs:24"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: AI requests; model optional",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "PROVIDER_AUTH_VERIFIED_LOCALLY_STAGING_NOT_ATTEMPTED"
+    },
+    {
+      "canonicalKey": "GitHub:ApiBaseUrl",
+      "environmentVariable": "GitHub__ApiBaseUrl",
+      "sources": [
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:13"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHub:AuthorizationEndpoint",
+      "environmentVariable": "GitHub__AuthorizationEndpoint",
+      "sources": [
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:11"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHub:CallbackUrl",
+      "environmentVariable": "GitHub__CallbackUrl",
+      "sources": [
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:22",
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:9"
+      ],
+      "type": "string?",
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": true,
+      "disposition": "PRESERVE_EXISTING_RUNTIME"
+    },
+    {
+      "canonicalKey": "GitHub:ClientId",
+      "environmentVariable": "GitHub__ClientId",
+      "sources": [
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:22",
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:7"
+      ],
+      "type": "string?",
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHub:ClientSecret",
+      "environmentVariable": "GitHub__ClientSecret",
+      "sources": [
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:23",
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:8"
+      ],
+      "type": "string?",
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHub:FlowLifetimeMinutes",
+      "environmentVariable": "GitHub__FlowLifetimeMinutes",
+      "sources": [
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:15"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHub:KeyRingCertificatePassword",
+      "environmentVariable": "GitHub__KeyRingCertificatePassword",
+      "sources": [
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:43"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHub:KeyRingCertificatePath",
+      "environmentVariable": "GitHub__KeyRingCertificatePath",
+      "sources": [
+        "UniNet.API/Program.cs:34",
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:27",
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:43"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHub:KeyRingPath",
+      "environmentVariable": "GitHub__KeyRingPath",
+      "sources": [
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:24",
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:25",
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:26",
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:10",
+        "UniNet.API/Program.cs:25"
+      ],
+      "type": "string?",
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHub:KeyRingPreviousCertificates:{index}:Password",
+      "environmentVariable": "GitHub__KeyRingPreviousCertificates__{index}__Password",
+      "sources": [
+        "UniNet.API/Program.cs:40"
+      ],
+      "type": "string",
+      "requiredCondition": "Optional/conditional certificate rotation",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHub:KeyRingPreviousCertificates:{index}:Path",
+      "environmentVariable": "GitHub__KeyRingPreviousCertificates__{index}__Path",
+      "sources": [
+        "UniNet.API/Program.cs:40"
+      ],
+      "type": "string",
+      "requiredCondition": "Optional/conditional certificate rotation",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHub:MobileRedirectSchemes:{index}",
+      "environmentVariable": "GitHub__MobileRedirectSchemes__{index}",
+      "sources": [
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:17"
+      ],
+      "type": "string (array family)",
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHub:ReturnTargets:{name}",
+      "environmentVariable": "GitHub__ReturnTargets__{name}",
+      "sources": [
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:16"
+      ],
+      "type": "string (dictionary family)",
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHub:Scopes:{index}",
+      "environmentVariable": "GitHub__Scopes__{index}",
+      "sources": [
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:14"
+      ],
+      "type": "string (array family)",
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHub:TokenEndpoint",
+      "environmentVariable": "GitHub__TokenEndpoint",
+      "sources": [
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:12"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHubApp:AppId",
+      "environmentVariable": "GitHubApp__AppId",
+      "sources": [
+        "UniNet.Application/Services/GitHubAppOptions.cs:8"
+      ],
+      "type": "long?",
+      "requiredCondition": "Conditional: App ON; PEM/path alternatives",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHubApp:CallbackUrl",
+      "environmentVariable": "GitHubApp__CallbackUrl",
+      "sources": [
+        "UniNet.Application/Services/GitHubAppOptions.cs:10"
+      ],
+      "type": "string?",
+      "requiredCondition": "Conditional: App ON; PEM/path alternatives",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": true,
+      "disposition": "PRESERVE_EXISTING_RUNTIME"
+    },
+    {
+      "canonicalKey": "GitHubApp:ClientId",
+      "environmentVariable": "GitHubApp__ClientId",
+      "sources": [
+        "UniNet.Application/Services/GitHubAppOptions.cs:7"
+      ],
+      "type": "string?",
+      "requiredCondition": "Conditional: App ON; PEM/path alternatives",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHubApp:ClientSecret",
+      "environmentVariable": "GitHubApp__ClientSecret",
+      "sources": [
+        "UniNet.Application/Services/GitHubAppOptions.cs:9"
+      ],
+      "type": "string?",
+      "requiredCondition": "Conditional: App ON; PEM/path alternatives",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHubApp:Enabled",
+      "environmentVariable": "GitHubApp__Enabled",
+      "sources": [
+        "UniNet.API/Program.cs:480",
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:16",
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:57",
+        "UniNet.API/Services/GitHubSharedQueueHealthCheck.cs:14",
+        "UniNet.API/Services/GitHubWorkerProgress.cs:31",
+        "UniNet.Application/Services/GitHubAppOptions.cs:6"
+      ],
+      "type": "bool",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": true,
+      "disposition": "PRESERVE_EXISTING_RUNTIME"
+    },
+    {
+      "canonicalKey": "GitHubApp:FlowLifetimeMinutes",
+      "environmentVariable": "GitHubApp__FlowLifetimeMinutes",
+      "sources": [
+        "UniNet.Application/Services/GitHubAppOptions.cs:11"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: App ON/ValidateDeployment; optional tuning",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHubApp:MaximumWebhookPayloadBytes",
+      "environmentVariable": "GitHubApp__MaximumWebhookPayloadBytes",
+      "sources": [
+        "UniNet.Application/Services/GitHubAppOptions.cs:15"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: App ON/ValidateDeployment; optional tuning",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHubApp:PrivateKeyPath",
+      "environmentVariable": "GitHubApp__PrivateKeyPath",
+      "sources": [
+        "UniNet.API/Services/GitHubPrivateKeyConfiguration.cs:12"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: App ON; PEM/path alternatives",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHubApp:PrivateKeyPem",
+      "environmentVariable": "GitHubApp__PrivateKeyPem",
+      "sources": [
+        "UniNet.API/Services/GitHubPrivateKeyConfiguration.cs:11",
+        "UniNet.API/Services/GitHubPrivateKeyConfiguration.cs:24",
+        "UniNet.Application/Services/GitHubAppOptions.cs:13"
+      ],
+      "type": "string?",
+      "requiredCondition": "Conditional: App ON; PEM/path alternatives",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHubApp:QueueHealth:CriticalMinutes",
+      "environmentVariable": "GitHubApp__QueueHealth__CriticalMinutes",
+      "sources": [
+        "UniNet.API/Services/GitHubSharedQueueHealthCheck.cs:18"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: App ON/ValidateDeployment; optional tuning",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHubApp:QueueHealth:WarningMinutes",
+      "environmentVariable": "GitHubApp__QueueHealth__WarningMinutes",
+      "sources": [
+        "UniNet.API/Services/GitHubSharedQueueHealthCheck.cs:17"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: App ON/ValidateDeployment; optional tuning",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHubApp:ReturnTargets:{name}",
+      "environmentVariable": "GitHubApp__ReturnTargets__{name}",
+      "sources": [
+        "UniNet.Application/Services/GitHubAppOptions.cs:12"
+      ],
+      "type": "string (dictionary family)",
+      "requiredCondition": "Conditional: App ON; PEM/path alternatives",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHubApp:ValidateDeployment",
+      "environmentVariable": "GitHubApp__ValidateDeployment",
+      "sources": [
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:16"
+      ],
+      "type": "bool",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": true,
+      "disposition": "PRESERVE_EXISTING_RUNTIME"
+    },
+    {
+      "canonicalKey": "GitHubApp:WebhookSecret",
+      "environmentVariable": "GitHubApp__WebhookSecret",
+      "sources": [
+        "UniNet.Application/Services/GitHubAppOptions.cs:14"
+      ],
+      "type": "string?",
+      "requiredCondition": "Conditional: App ON; PEM/path alternatives",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "DO_NOT_BIND_BEFORE_DP_AND_FEATURE_READINESS"
+    },
+    {
+      "canonicalKey": "GitHubE2E:DisableUnrelatedWorkers",
+      "environmentVariable": "GitHubE2E__DisableUnrelatedWorkers",
+      "sources": [
+        "UniNet.API/Services/RuntimeWorkerRegistration.cs:11"
+      ],
+      "type": "bool",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "GitHubSync:AdjustmentExecutionEnabled",
+      "environmentVariable": "GitHubSync__AdjustmentExecutionEnabled",
+      "sources": [
+        "UniNet.API/Services/RuntimeWorkerRegistration.cs:21",
+        "UniNet.Application/Services/GitSyncOptions.cs:8"
+      ],
+      "type": "bool",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubSync:BatchSize",
+      "environmentVariable": "GitHubSync__BatchSize",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:14"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubSync:DefaultIntervalHours",
+      "environmentVariable": "GitHubSync__DefaultIntervalHours",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:12"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubSync:Enabled",
+      "environmentVariable": "GitHubSync__Enabled",
+      "sources": [
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:57",
+        "UniNet.API/Services/GitHubWorkerProgress.cs:31",
+        "UniNet.Application/Services/GitSyncOptions.cs:7"
+      ],
+      "type": "bool",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": true,
+      "disposition": "PRESERVE_EXISTING_RUNTIME"
+    },
+    {
+      "canonicalKey": "GitHubSync:JobLeaseDurationSeconds",
+      "environmentVariable": "GitHubSync__JobLeaseDurationSeconds",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:17"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubSync:ManualEnqueueEnabled",
+      "environmentVariable": "GitHubSync__ManualEnqueueEnabled",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:10"
+      ],
+      "type": "bool",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": true,
+      "disposition": "PRESERVE_EXISTING_RUNTIME"
+    },
+    {
+      "canonicalKey": "GitHubSync:MaxRetryAttempts",
+      "environmentVariable": "GitHubSync__MaxRetryAttempts",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:16"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubSync:PollSeconds",
+      "environmentVariable": "GitHubSync__PollSeconds",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:18"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubSync:ReconciliationBatchSize",
+      "environmentVariable": "GitHubSync__ReconciliationBatchSize",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:19"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubSync:ReconciliationIntervalMinutes",
+      "environmentVariable": "GitHubSync__ReconciliationIntervalMinutes",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:20"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubSync:ReconciliationPollSeconds",
+      "environmentVariable": "GitHubSync__ReconciliationPollSeconds",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:22"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubSync:ReconciliationTimeoutSeconds",
+      "environmentVariable": "GitHubSync__ReconciliationTimeoutSeconds",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:21"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubSync:RetryBaseDelaySeconds",
+      "environmentVariable": "GitHubSync__RetryBaseDelaySeconds",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:15"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubSync:ScopedManual:AssociationId",
+      "environmentVariable": "GitHubSync__ScopedManual__AssociationId",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:31"
+      ],
+      "type": "Guid",
+      "requiredCondition": "Conditional: scoped consumer; JobId may be null",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubSync:ScopedManual:Enabled",
+      "environmentVariable": "GitHubSync__ScopedManual__Enabled",
+      "sources": [
+        "UniNet.API/Services/RuntimeWorkerRegistration.cs:24",
+        "UniNet.Application/Services/GitSyncOptions.cs:29"
+      ],
+      "type": "bool",
+      "requiredCondition": "Conditional: scoped consumer; JobId may be null",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": true,
+      "disposition": "PRESERVE_EXISTING_RUNTIME"
+    },
+    {
+      "canonicalKey": "GitHubSync:ScopedManual:ExecutionTimeoutSeconds",
+      "environmentVariable": "GitHubSync__ScopedManual__ExecutionTimeoutSeconds",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:34"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: scoped consumer; JobId may be null",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubSync:ScopedManual:JobId",
+      "environmentVariable": "GitHubSync__ScopedManual__JobId",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:33"
+      ],
+      "type": "Guid?",
+      "requiredCondition": "Conditional: scoped consumer; JobId may be null",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubSync:ScopedManual:ProjectId",
+      "environmentVariable": "GitHubSync__ScopedManual__ProjectId",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:30"
+      ],
+      "type": "Guid",
+      "requiredCondition": "Conditional: scoped consumer; JobId may be null",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubSync:WebhookLeaseSeconds",
+      "environmentVariable": "GitHubSync__WebhookLeaseSeconds",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:23"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubSync:WebhookMaxAttempts",
+      "environmentVariable": "GitHubSync__WebhookMaxAttempts",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:24"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubSync:WorkerConcurrency",
+      "environmentVariable": "GitHubSync__WorkerConcurrency",
+      "sources": [
+        "UniNet.Application/Services/GitSyncOptions.cs:13"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubWebhook:MaximumPayloadBytes",
+      "environmentVariable": "GitHubWebhook__MaximumPayloadBytes",
+      "sources": [
+        "UniNet.Application/Services/GitHubWebhookOptions.cs:7"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "GitHubWebhook:Secret",
+      "environmentVariable": "GitHubWebhook__Secret",
+      "sources": [
+        "UniNet.Application/Services/GitHubWebhookOptions.cs:6"
+      ],
+      "type": "string?",
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PRESERVE_OFF_NO_ACTIVATION"
+    },
+    {
+      "canonicalKey": "Google:ClientIds:{index}",
+      "environmentVariable": "Google__ClientIds__{index}",
+      "sources": [
+        "UniNet.Application/Services/AuthService.cs:146"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "BLOCKED_BY_PROVIDER_CREDENTIAL_OR_APPROVED_CLIENT_CONFIGURATION"
+    },
+    {
+      "canonicalKey": "Jitsi:BaseUrl",
+      "environmentVariable": "Jitsi__BaseUrl",
+      "sources": [
+        "UniNet.Application/Services/MeetingService.cs:92"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "Jwt:AccessMinutes",
+      "environmentVariable": "Jwt__AccessMinutes",
+      "sources": [
+        "UniNet.Application/Services/AuthService.cs:238"
+      ],
+      "type": "int",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "Jwt:Audience",
+      "environmentVariable": "Jwt__Audience",
+      "sources": [
+        "UniNet.API/Program.cs:338",
+        "UniNet.Application/Services/AuthService.cs:242"
+      ],
+      "type": "string",
+      "requiredCondition": "JWT validation; JSON default",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "Jwt:Issuer",
+      "environmentVariable": "Jwt__Issuer",
+      "sources": [
+        "UniNet.API/Program.cs:337",
+        "UniNet.Application/Services/AuthService.cs:242"
+      ],
+      "type": "string",
+      "requiredCondition": "JWT validation; JSON default",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "Jwt:Key",
+      "environmentVariable": "Jwt__Key",
+      "sources": [
+        "UniNet.API/Program.cs:56",
+        "UniNet.Application/Services/AuthService.cs:234"
+      ],
+      "type": "string",
+      "requiredCondition": "Startup required",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": true,
+      "disposition": "PRESERVE_EXISTING_RUNTIME",
+      "existingSecretRef": "jwt-signing-key"
+    },
+    {
+      "canonicalKey": "LiveKit:ApiKey",
+      "environmentVariable": "LiveKit__ApiKey",
+      "sources": [
+        "UniNet.Application/Services/LiveKitTokenService.cs:20"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "BLOCKED_BY_PROVIDER_CREDENTIAL_OR_APPROVED_CLIENT_CONFIGURATION"
+    },
+    {
+      "canonicalKey": "LiveKit:ApiSecret",
+      "environmentVariable": "LiveKit__ApiSecret",
+      "sources": [
+        "UniNet.Application/Services/LiveKitTokenService.cs:21"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "BLOCKED_BY_PROVIDER_CREDENTIAL_OR_APPROVED_CLIENT_CONFIGURATION"
+    },
+    {
+      "canonicalKey": "LiveKit:Url",
+      "environmentVariable": "LiveKit__Url",
+      "sources": [
+        "UniNet.Application/Services/LiveKitTokenService.cs:57"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "BLOCKED_BY_PROVIDER_CREDENTIAL_OR_APPROVED_CLIENT_CONFIGURATION"
+    },
+    {
+      "canonicalKey": "LIVEKIT_API_KEY",
+      "environmentVariable": "LIVEKIT_API_KEY",
+      "sources": [
+        "UniNet.Application/Services/LiveKitTokenService.cs:20"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "BLOCKED_BY_PROVIDER_CREDENTIAL_OR_APPROVED_CLIENT_CONFIGURATION"
+    },
+    {
+      "canonicalKey": "LIVEKIT_API_SECRET",
+      "environmentVariable": "LIVEKIT_API_SECRET",
+      "sources": [
+        "UniNet.Application/Services/LiveKitTokenService.cs:21"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "BLOCKED_BY_PROVIDER_CREDENTIAL_OR_APPROVED_CLIENT_CONFIGURATION"
+    },
+    {
+      "canonicalKey": "LIVEKIT_URL",
+      "environmentVariable": "LIVEKIT_URL",
+      "sources": [
+        "UniNet.Application/Services/LiveKitTokenService.cs:57"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "BLOCKED_BY_PROVIDER_CREDENTIAL_OR_APPROVED_CLIENT_CONFIGURATION"
+    },
+    {
+      "canonicalKey": "Logging:LogLevel:{category}",
+      "environmentVariable": "Logging__LogLevel__{category}",
+      "sources": [
+        "UniNet.API/appsettings.json:17"
+      ],
+      "type": "LogLevel enum",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "Payments:AllowUserReconciliation",
+      "environmentVariable": "Payments__AllowUserReconciliation",
+      "sources": [
+        "UniNet.Application/Services/PaymentOptions.cs:10"
+      ],
+      "type": "bool",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PREPARE_ONLY_PAYMENT_REDIRECT_AND_TEST_SCOPE_REQUIRED"
+    },
+    {
+      "canonicalKey": "Payments:CancelUrl",
+      "environmentVariable": "Payments__CancelUrl",
+      "sources": [
+        "UniNet.Application/Services/PaymentOptions.cs:8"
+      ],
+      "type": "string?",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "PREPARE_ONLY_PAYMENT_REDIRECT_AND_TEST_SCOPE_REQUIRED"
+    },
+    {
+      "canonicalKey": "Payments:LinkExpirationMinutes",
+      "environmentVariable": "Payments__LinkExpirationMinutes",
+      "sources": [
+        "UniNet.Application/Services/PaymentOptions.cs:9"
+      ],
+      "type": "int",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PREPARE_ONLY_PAYMENT_REDIRECT_AND_TEST_SCOPE_REQUIRED"
+    },
+    {
+      "canonicalKey": "Payments:ReturnUrl",
+      "environmentVariable": "Payments__ReturnUrl",
+      "sources": [
+        "UniNet.Application/Services/PaymentOptions.cs:7"
+      ],
+      "type": "string?",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "PREPARE_ONLY_PAYMENT_REDIRECT_AND_TEST_SCOPE_REQUIRED"
+    },
+    {
+      "canonicalKey": "PayOS:ApiKey",
+      "environmentVariable": "PayOS__ApiKey",
+      "sources": [
+        "UniNet.Application/Services/PayOSPaymentProvider.cs:27"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PREPARE_ONLY_PAYMENT_REDIRECT_AND_TEST_SCOPE_REQUIRED"
+    },
+    {
+      "canonicalKey": "PayOS:ChecksumKey",
+      "environmentVariable": "PayOS__ChecksumKey",
+      "sources": [
+        "UniNet.Application/Services/PayOSPaymentProvider.cs:21"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PREPARE_ONLY_PAYMENT_REDIRECT_AND_TEST_SCOPE_REQUIRED"
+    },
+    {
+      "canonicalKey": "PayOS:ClientId",
+      "environmentVariable": "PayOS__ClientId",
+      "sources": [
+        "UniNet.Application/Services/PayOSPaymentProvider.cs:26"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "PREPARE_ONLY_PAYMENT_REDIRECT_AND_TEST_SCOPE_REQUIRED"
+    },
+    {
+      "canonicalKey": "PAYOS_API_KEY",
+      "environmentVariable": "PAYOS_API_KEY",
+      "sources": [
+        "UniNet.Application/Services/PayOSPaymentProvider.cs:27"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "PREPARE_ONLY_PAYMENT_REDIRECT_AND_TEST_SCOPE_REQUIRED"
+    },
+    {
+      "canonicalKey": "PAYOS_CHECKSUM_KEY",
+      "environmentVariable": "PAYOS_CHECKSUM_KEY",
+      "sources": [
+        "UniNet.Application/Services/PayOSPaymentProvider.cs:21"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "PREPARE_ONLY_PAYMENT_REDIRECT_AND_TEST_SCOPE_REQUIRED"
+    },
+    {
+      "canonicalKey": "PAYOS_CLIENT_ID",
+      "environmentVariable": "PAYOS_CLIENT_ID",
+      "sources": [
+        "UniNet.Application/Services/PayOSPaymentProvider.cs:26"
+      ],
+      "type": "string",
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": false,
+      "disposition": "PREPARE_ONLY_PAYMENT_REDIRECT_AND_TEST_SCOPE_REQUIRED"
+    },
+    {
+      "canonicalKey": "PORT",
+      "environmentVariable": "PORT",
+      "sources": [
+        "Dockerfile:19"
+      ],
+      "type": "int",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "Portrait:LocalFallbackEnabled",
+      "environmentVariable": "Portrait__LocalFallbackEnabled",
+      "sources": [
+        "UniNet.API/Program.cs:242"
+      ],
+      "type": "bool",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "ProjectModeration:AutoApproveConfidence",
+      "environmentVariable": "ProjectModeration__AutoApproveConfidence",
+      "sources": [
+        "UniNet.Application/Services/ProjectHubService.Moderation.cs:16",
+        "UniNet.Application/Services/ProjectModerationService.cs:149"
+      ],
+      "type": "decimal?",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "ProjectModeration:AutoRejectConfidence",
+      "environmentVariable": "ProjectModeration__AutoRejectConfidence",
+      "sources": [
+        "UniNet.Application/Services/ProjectHubService.Moderation.cs:15"
+      ],
+      "type": "decimal",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "Projects:MaxOngoingProjectsPerStudent",
+      "environmentVariable": "Projects__MaxOngoingProjectsPerStudent",
+      "sources": [
+        "UniNet.Application/Services/ProjectService.cs:218"
+      ],
+      "type": "int",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "ProjectVerification:Capacity",
+      "environmentVariable": "ProjectVerification__Capacity",
+      "sources": [
+        "UniNet.Application/Services/ProjectVerificationPolicy.cs:14"
+      ],
+      "type": "int",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "ProjectVerification:MaxAdvanceDays",
+      "environmentVariable": "ProjectVerification__MaxAdvanceDays",
+      "sources": [
+        "UniNet.Application/Services/ProjectVerificationPolicy.cs:16"
+      ],
+      "type": "int",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "ProjectVerification:MinimumNoticeMinutes",
+      "environmentVariable": "ProjectVerification__MinimumNoticeMinutes",
+      "sources": [
+        "UniNet.Application/Services/ProjectVerificationPolicy.cs:15"
+      ],
+      "type": "int?",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "ProjectVerification:ReservationMinutes",
+      "environmentVariable": "ProjectVerification__ReservationMinutes",
+      "sources": [
+        "UniNet.Application/Services/ProjectVerificationPolicy.cs:8"
+      ],
+      "type": "int?",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "ProjectVerification:SlotMinutes",
+      "environmentVariable": "ProjectVerification__SlotMinutes",
+      "sources": [
+        "UniNet.Application/Services/ProjectVerificationPolicy.cs:13"
+      ],
+      "type": "int",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "ProjectVerification:TimeZoneId",
+      "environmentVariable": "ProjectVerification__TimeZoneId",
+      "sources": [
+        "UniNet.Application/Services/ProjectVerificationPolicy.cs:9"
+      ],
+      "type": "string?",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "ProjectVerification:WorkdayEnd",
+      "environmentVariable": "ProjectVerification__WorkdayEnd",
+      "sources": [
+        "UniNet.Application/Services/ProjectVerificationPolicy.cs:12"
+      ],
+      "type": "TimeOnly?",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "ProjectVerification:WorkdayStart",
+      "environmentVariable": "ProjectVerification__WorkdayStart",
+      "sources": [
+        "UniNet.Application/Services/ProjectVerificationPolicy.cs:11"
+      ],
+      "type": "TimeOnly?",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "ProjectVerification:WorkingDays:{index}",
+      "environmentVariable": "ProjectVerification__WorkingDays__{index}",
+      "sources": [
+        "UniNet.Application/Services/ProjectVerificationPolicy.cs:10"
+      ],
+      "type": "DayOfWeek (array family)",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "UNINET_SKIP_LOCAL_ENV_FILE",
+      "environmentVariable": "UNINET_SKIP_LOCAL_ENV_FILE",
+      "sources": [
+        "UniNet.API/Services/LocalEnvConfiguration.cs:28"
+      ],
+      "type": "process string, true-only gate",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": true,
+      "disposition": "PRESERVE_EXISTING_RUNTIME"
+    },
+    {
+      "canonicalKey": "Uploads:MaxVideoBytes",
+      "environmentVariable": "Uploads__MaxVideoBytes",
+      "sources": [
+        "UniNet.API/Services/UploadFileReader.cs:48"
+      ],
+      "type": "int?",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    },
+    {
+      "canonicalKey": "VerificationWorker:Enabled",
+      "environmentVariable": "VerificationWorker__Enabled",
+      "sources": [
+        "UniNet.API/Services/VerificationBackgroundWorker.cs:15"
+      ],
+      "type": "bool",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": true,
+      "azureEnvironmentPresent": true,
+      "disposition": "PRESERVE_EXISTING_RUNTIME"
+    },
+    {
+      "canonicalKey": "VerificationWorker:PollSeconds",
+      "environmentVariable": "VerificationWorker__PollSeconds",
+      "sources": [
+        "UniNet.API/Services/VerificationBackgroundWorker.cs:29"
+      ],
+      "type": "int",
+      "requiredCondition": "Optional; defaults/host control",
+      "localRootPresent": false,
+      "azureEnvironmentPresent": false,
+      "disposition": "RETAIN_CONTRACT_DEFAULT_OR_REVIEW_CONDITIONAL_INPUT_NO_CHANGE"
+    }
+  ]
+}
