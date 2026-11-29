@@ -146,6 +146,31 @@ public sealed partial class VerificationReservationPostgresTests
     }
 
     [IsolatedPostgresFact]
+    public async Task ActiveCheckoutIsConfirmedAndAssignedByEarlyReconciliationWithoutWebhook()
+    {
+        await using var store = new Store();
+        await store.InitializeAsync();
+        await using var db = store.Open();
+        var provider = new Provider();
+        var service = new TransactionService(db, provider, store.Config, NullLogger<TransactionService>.Instance);
+        var start = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(2).AddHours(10), TimeSpan.Zero);
+        await new ProjectVerificationService(db, store.Config)
+            .ScheduleMeetingAsync(store.First, store.Owner, new(start, start.AddHours(1)));
+        var checkout = await service.CreateAsync(store.First, store.Owner);
+        var payment = await db.Transactions.AsNoTracking().SingleAsync();
+        provider.Result = new(checkout.ProviderOrderCode!, 100, "VND", "link", PaymentStatus.Success, AmountPaidVnd: 100);
+
+        await service.ReconcilePendingInBackgroundAsync(payment.UpdatedAt.AddSeconds(9), default);
+        Assert.Equal(PaymentStatus.Pending, (await service.GetAsync(store.First, checkout.Id, store.Owner)).Status);
+
+        await service.ReconcilePendingInBackgroundAsync(payment.UpdatedAt.AddSeconds(10), default);
+        Assert.Equal(PaymentStatus.Success, (await service.GetAsync(store.First, checkout.Id, store.Owner)).Status);
+        var booking = await db.ProjectVerifications.AsNoTracking().SingleAsync(v => v.Id == store.First);
+        Assert.Equal(VerificationBookingStatus.Confirmed, booking.BookingStatus);
+        Assert.Equal(booking.BookingConfirmedAt, (await db.VerificationAssignments.SingleAsync()).AssignedAt);
+    }
+
+    [IsolatedPostgresFact]
     public async Task ConcurrentRepeatedWebhooksConfirmExactlyOnceAndExpiryCannotRevokeBooking()
     {
         await using var store = new Store(); await store.InitializeAsync();

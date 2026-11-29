@@ -8,11 +8,16 @@ Set server configuration through environment variables, user secrets or the igno
 PayOS__ClientId=<merchant client ID>
 PayOS__ApiKey=<merchant API key>
 PayOS__ChecksumKey=<merchant checksum key>
-Payments__ReturnUrl=https://your-frontend.example/payment-return
-Payments__CancelUrl=https://your-frontend.example/payment-cancel
+Payments__Verification__ReturnUrl=https://your-frontend.example/payment/result
+Payments__Verification__CancelUrl=https://your-frontend.example/payment/result
 ProjectVerification__ReservationMinutes=30
 Payments__AllowUserReconciliation=true
 ```
+
+Advertisement checkout uses `Payments__Advertisement__ReturnUrl` and
+`Payments__Advertisement__CancelUrl`. Supply both URLs for each flow.
+During rollout, a flow with neither scoped setting can still use the legacy
+`Payments__ReturnUrl` and `Payments__CancelUrl` pair.
 
 The provider also accepts `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, and `PAYOS_CHECKSUM_KEY`. Nested `PayOS__...` settings take precedence. Credentials and callback URLs must be supplied by the deployment; checkout returns `PAYMENT_NOT_CONFIGURED` (503) until configured. Callbacks are fixed server configuration, never supplied by clients. Merchant calls use the PayOS production HTTPS endpoint and a 30-second timeout without automatic POST retries or redirects.
 

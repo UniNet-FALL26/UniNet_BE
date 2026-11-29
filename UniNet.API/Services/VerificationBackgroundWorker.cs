@@ -16,7 +16,7 @@ public sealed class VerificationBackgroundWorker(IServiceScopeFactory scopes, IC
         return Task.WhenAll(
             LoopAsync(70109, "Project recruitment deadline", (s, now, ct) => s.GetRequiredService<ProjectRecruitmentTasks>().RunAsync(now, ct), stoppingToken),
             LoopAsync(70108, "Slot reservation expiry", (s, now, ct) => s.GetRequiredService<VerificationReservationTasks>().ExpireAsync(now, ct), stoppingToken),
-            LoopAsync(70101, "Payment reconciliation", (s, now, ct) => s.GetRequiredService<TransactionService>().ReconcilePendingInBackgroundAsync(now, ct), stoppingToken),
+            LoopAsync(70101, "Payment reconciliation", (s, now, ct) => s.GetRequiredService<TransactionService>().ReconcilePendingInBackgroundAsync(now, ct), stoppingToken, "VerificationWorker:PaymentPollSeconds", 10),
             LoopAsync(70102, "Assignment and replacement timeouts", (s, now, ct) => s.GetRequiredService<VerificationDeadlineTasks>().RefundTimeoutsAsync(now, ct), stoppingToken),
             LoopAsync(70103, "Report deadline and escalation", (s, now, ct) => s.GetRequiredService<VerificationDeadlineTasks>().MarkOverdueAndEscalateAsync(now, ct), stoppingToken),
             LoopAsync(70104, "Refund reconciliation", (s, now, ct) => s.GetRequiredService<VerificationRefundTasks>().RunAsync(now, ct), stoppingToken),
@@ -24,9 +24,10 @@ public sealed class VerificationBackgroundWorker(IServiceScopeFactory scopes, IC
     }
 
     private async Task LoopAsync(long lockKey, string name,
-        Func<IServiceProvider, DateTimeOffset, CancellationToken, Task> action, CancellationToken ct)
+        Func<IServiceProvider, DateTimeOffset, CancellationToken, Task> action, CancellationToken ct,
+        string intervalKey = "VerificationWorker:PollSeconds", int defaultSeconds = 60)
     {
-        var seconds = Math.Clamp(configuration.GetValue("VerificationWorker:PollSeconds", 60), 10, 3600);
+        var seconds = Math.Clamp(configuration.GetValue(intervalKey, defaultSeconds), 10, 3600);
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(seconds));
         try
         {

@@ -262,6 +262,29 @@ public sealed partial class TransactionTests
     }
 
     [Fact]
+    public async Task CheckoutUsesVerificationRedirectsWhenBothFlowsAreConfigured()
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Configuration["Payments:Advertisement:ReturnUrl"] = "https://partner.test/advertisement";
+        f.Configuration["Payments:Advertisement:CancelUrl"] = "https://partner.test/advertisement";
+        f.Configuration["Payments:Verification:ReturnUrl"] = "https://student.test/payment/result";
+
+        await Error("PAYMENT_NOT_CONFIGURED", f.CheckoutAsync);
+        Assert.Equal(0, f.Provider.CreateCalls);
+
+        f.Configuration["Payments:Verification:CancelUrl"] = "https://student.test/payment/cancel";
+        f.Provider.OnCreate = request =>
+        {
+            Assert.Equal("https://student.test/payment/result", request.ReturnUrl);
+            Assert.Equal("https://student.test/payment/cancel", request.CancelUrl);
+            return Task.FromResult(FakeProvider.Result(request.OrderCode, request.AmountVnd));
+        };
+
+        await f.CheckoutAsync();
+        Assert.Equal(1, f.Provider.CreateCalls);
+    }
+
+    [Fact]
     public async Task ReconciliationCanBeDisabledAndLocalExpiryDoesNotAllowRetry()
     {
         await using var f = await Fixture.CreateAsync();
