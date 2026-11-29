@@ -124,20 +124,41 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
         await GetOwnedVerificationAsync(transaction.VerificationId.Value, accountId, ct);
         Require(PaymentOptions.Load(configuration).AllowUserReconciliation, "RECONCILIATION_DISABLED",
             "User-triggered payment reconciliation is disabled.", 403);
+        return await ReconcilePaymentAsync(transaction, transaction.VerificationId.Value, ct);
+    }
+
+    public async Task<TransactionResponse> ReconcileForAdminAsync(Guid verificationId, Guid transactionId,
+        Guid accountId, CancellationToken ct = default)
+    {
+        Require(await db.Accounts.AnyAsync(a => a.Id == accountId && a.Role == AccountRole.Admin &&
+            a.Status == AccountStatus.Active, ct), "FORBIDDEN", "An active admin account is required.", 403);
+        await NotificationPermissionPolicy.RequireAsync(db, accountId, NotificationPermissionPolicy.EvidenceReview, ct);
+        var transaction = await db.Transactions.AsNoTracking()
+            .SingleOrDefaultAsync(t => t.Id == transactionId && t.VerificationId == verificationId, ct)
+            ?? throw NotFound();
+        var response = await ReconcilePaymentAsync(transaction, verificationId, ct);
+        logger.LogInformation("Admin {AccountId} reconciled verification payment {TransactionId}: {Status} / {Code}",
+            accountId, transactionId, response.Status, response.DiagnosticCode);
+        return response;
+    }
+
+    private async Task<TransactionResponse> ReconcilePaymentAsync(Transaction transaction, Guid verificationId,
+        CancellationToken ct)
+    {
         Require(transaction.PaymentMethod == provider.Name && !string.IsNullOrWhiteSpace(transaction.ProviderOrderCode),
             "UNSUPPORTED_PAYMENT_PROVIDER", "This payment provider is not supported for reconciliation.", 409);
         if (transaction.Status == PaymentStatus.Success)
-            return TransactionMapping.ToResponse(transaction, transaction.VerificationId.Value);
+            return TransactionMapping.ToResponse(transaction, verificationId);
         ProviderPaymentResult result;
         try { result = await provider.GetPaymentStatusAsync(transaction.ProviderOrderCode, ct); }
         catch (PaymentProviderException ex)
         {
             logger.LogWarning("Payment reconciliation {TransactionId} / {OrderCode}: {Code}",
                 transaction.Id, transaction.ProviderOrderCode, ex.Code);
-            return await RecordProviderProblemAsync(transactionId, ex, creating: false);
+            return await RecordProviderProblemAsync(transaction.Id, ex, creating: false);
         }
         using var persistence = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        return await ApplyAsync(transactionId, result, persistence.Token);
+        return await ApplyAsync(transaction.Id, result, persistence.Token);
     }
 
     public async Task<PaymentWebhookResponse> HandlePayOSWebhookAsync(JsonElement payload, CancellationToken ct = default)

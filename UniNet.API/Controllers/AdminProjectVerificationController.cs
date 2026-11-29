@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using UniNet.Application;
 using UniNet.Application.Interfaces;
+using UniNet.Application.Services;
 using UniNet.Domain.Enums;
 
 namespace UniNet.API.Controllers;
@@ -23,6 +24,11 @@ public sealed class AdminProjectVerificationController(IAdminProjectVerification
     public Task<ProjectVerificationResponse> RecoverPaidBooking(Guid verificationId,
         RecoverPaidBookingRequest request, CancellationToken ct)
         => service.RecoverPaidBookingAsync(verificationId, AccountId, request, ct);
+
+    [HttpPost("{verificationId:guid}/payments/{transactionId:guid}/reconcile")]
+    public Task<TransactionResponse> ReconcilePayment(Guid verificationId, Guid transactionId,
+        [FromServices] TransactionService transactions, CancellationToken ct)
+        => transactions.ReconcileForAdminAsync(verificationId, transactionId, AccountId, ct);
 
     [HttpGet("pending-assignment")]
     public Task<ProjectVerificationsResponse> PendingAssignment([FromQuery] int page = 1,
