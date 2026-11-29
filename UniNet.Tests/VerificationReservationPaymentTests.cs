@@ -72,6 +72,32 @@ public sealed partial class TransactionTests
     }
 
     [Fact]
+    public async Task AdminCanReconcileExpiredCheckoutAndRecoverBookingWithoutWebhook()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var checkout = await f.CheckoutAsync();
+        var now = DateTimeOffset.UtcNow;
+        f.Verification.ReservedUntil = now.AddSeconds(-1);
+        await f.Db.SaveChangesAsync();
+        await new VerificationReservationTasks(f.Db).ExpireAsync(now);
+        f.Provider.StatusResult = FakeProvider.Result(checkout.ProviderOrderCode!, 37000, PaymentStatus.Success);
+
+        await Error("FORBIDDEN", () => f.Service.ReconcileForAdminAsync(f.Verification.Id, checkout.Id, f.Owner.Id));
+        f.Other.Role = UniNet.Domain.AccountRole.Admin;
+        await f.Db.SaveChangesAsync();
+        await Error("TRANSACTION_NOT_FOUND", () => f.Service.ReconcileForAdminAsync(Guid.NewGuid(), checkout.Id, f.Other.Id));
+
+        var payment = await f.Service.ReconcileForAdminAsync(f.Verification.Id, checkout.Id, f.Other.Id);
+        Assert.Equal(PaymentStatus.Success, payment.Status);
+        Assert.Equal(TransactionMapping.LatePaymentReview, payment.DiagnosticCode);
+        var admin = new AdminProjectVerificationService(f.Db, f.Configuration);
+        var booking = await admin.RecoverPaidBookingAsync(f.Verification.Id, f.Other.Id,
+            new(checkout.Id, "Verified payment directly with PayOS"));
+        Assert.Equal(VerificationBookingStatus.Confirmed, booking.BookingStatus);
+        Assert.Single(await f.Db.VerificationAssignments.ToListAsync());
+    }
+
+    [Fact]
     public async Task SuccessfulPaymentConfirmsOnceAndDelayedExpiryCannotRevokeIt()
     {
         await using var f = await Fixture.CreateAsync();
