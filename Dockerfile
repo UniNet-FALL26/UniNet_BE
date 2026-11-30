@@ -12,6 +12,9 @@ RUN dotnet publish UniNet.API/UniNet.API.csproj -c Release --no-restore -m:1 -p:
 
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
 WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/publish .
 
 USER $APP_UID
