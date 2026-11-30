@@ -9,9 +9,22 @@ Mục tải PDF trả bản hợp đồng và phụ lục đã hiển thị. Sau
 ## Cấu hình triển khai
 
 - Bật AssessorOnboarding__Enabled và đặt AssessorOnboarding__PublicBaseUrl thành origin HTTPS của backend.
-- Giữ cấu hình mail đang dùng. Giữ AssessorOnboarding__StoragePath và AssessorOnboarding__KeyRingPath trên nơi lưu bền vững, ngoài wwwroot. AssessorOnboarding__FontPath trỏ tới font TrueType hỗ trợ tiếng Việt trên server.
+- Cấu hình Brevo như hiện tại. Khi bỏ `KeyRingPath` trên production, backend lưu khóa Data Protection trong PostgreSQL và bảo vệ chúng bằng RSA PFX. Đặt `AssessorOnboarding__KeyRingCertificateBase64` và `AssessorOnboarding__KeyRingCertificatePassword` qua secret references của Azure. Image đã có font mặc định. Chỉ cần đặt `StoragePath` nếu vẫn đọc hợp đồng cũ từ file, và đặt `FontPath` nếu muốn dùng font khác.
 - Để trống AssessorOnboarding__TemplatePath để dùng mẫu ASSESSOR-AGREEMENT-V2 đi kèm ứng dụng. Thiết lập các biến với tiền tố AssessorOnboarding__ gồm CompanyName, CompanyTaxCode, CompanyAddress, RepresentativeName, RepresentativePosition, CompanyEmail, CompanyPhone, MinimumWithdrawalAmount và PaymentProcessingDays theo dữ liệu thực tế.
 - Nếu triển khai một bản mẫu riêng, cấu hình TemplatePath và TemplateVersion tương ứng. PDF đã phát hành tiếp tục dùng đúng bản đã lưu. Thay đổi này không yêu cầu migration mới.
+
+### Chuyển sang PostgreSQL trên Azure
+
+1. Áp dụng migration `20261130153000_AddDataProtectionKeyStore` trên DB đích trước khi chạy revision mới. Giữ bản sao an toàn của key ring và certificate hiện hành. Dùng cùng PFX giữa các replica và revision.
+2. Nếu đã có dữ liệu mã hóa, tạm dừng tác vụ ghi và xuất bản sao key ring đang dùng ra một thư mục riêng. Nếu khóa cũ đã được mã hóa bằng certificate, dùng lại đúng PFX có private key tương ứng. Giữ cấu hình GitHub riêng hiện hành và thử giải mã token GitHub nếu dùng chung Data Protection.
+3. Trước khi revision mới hoặc worker ghi vào bảng khóa, chạy lệnh sau từ image mới trong môi trường có quyền ghi vào DB đích và đọc bản sao key ring. Lệnh chỉ nhập vào bảng trống, giữ lại các bản ghi thu hồi khóa và mã hóa phần khóa cũ ở dạng rõ bằng PFX.
+
+   ```sh
+   dotnet UniNet.API.dll import-onboarding-key-ring /path/to/private/key-ring-backup
+   ```
+
+4. Bỏ `AssessorOnboarding__KeyRingPath` trên revision mới, giữ `PublicBaseUrl` và cấu hình Brevo. Kiểm thử một hồ sơ cũ và một hồ sơ mới qua bước xem, ký hoặc xử lý bởi Admin. Xác nhận lại qua lần thay revision trước khi gỡ Azure Files. Nếu cần đọc hợp đồng cũ từ file, giữ `StoragePath` và nguồn file cho các hợp đồng đó.
+5. Nếu rollback, giữ nguyên bảng khóa và dùng lại bộ khóa tương thích. Revision dùng kho file cũ có thể thiếu khóa được tạo sau cutover. Kiểm tra khả năng giải mã trước khi cho revision đó xử lý dữ liệu mới.
 
 ## API công khai
 
