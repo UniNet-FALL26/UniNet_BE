@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Text;
@@ -11,8 +12,17 @@ using UniNet.Application.Interfaces;
 using UniNet.Application.Services;
 using UniNet.Infrastructure.Data;
 
-var builder = WebApplication.CreateBuilder(args);
-UniNet.API.Services.LocalEnvConfiguration.Apply(builder.Configuration, builder.Environment.ContentRootPath, args);
+var importKeyRing = args is ["import-onboarding-key-ring", _];
+var builder = WebApplication.CreateBuilder(importKeyRing ? [] : args);
+UniNet.API.Services.LocalEnvConfiguration.Apply(builder.Configuration, builder.Environment.ContentRootPath,
+    importKeyRing ? [] : args);
+if (importKeyRing)
+{
+    var count = new UniNet.API.Services.PostgresDataProtectionKeyRepository(builder.Configuration)
+        .ImportFromDirectory(args[1], builder.Configuration);
+    Console.WriteLine($"Imported {count} Data Protection records.");
+    return;
+}
 UniNet.API.Services.GitHubDeploymentReadiness.Validate(builder.Configuration);
 var phase3E2EEnvironment = builder.Environment.IsEnvironment("E2E");
 builder.Services.Configure<GitHubIntegrationOptions>(
@@ -96,19 +106,22 @@ builder.Services.AddOptions<AssessorContractOptions>()
         }
         if (string.IsNullOrWhiteSpace(o.SignatureStatement))
             o.SignatureStatement = "Tôi xác nhận đã đọc và đồng ý với toàn bộ hợp đồng và các phụ lục.";
+        if (string.IsNullOrWhiteSpace(o.FontPath))
+            o.FontPath = OperatingSystem.IsWindows()
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Fonts), "arial.ttf")
+                : "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
     })
     .Validate(o => !o.Enabled || (
         Uri.TryCreate(o.PublicBaseUrl, UriKind.Absolute, out var uri) &&
         (uri.Scheme == "https" || (builder.Environment.IsDevelopment() && uri.IsLoopback && uri.Scheme == "http")) &&
         string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment) && uri.AbsolutePath == "/" &&
-        Path.IsPathFullyQualified(o.StoragePath) && File.Exists(o.TemplatePath) && File.Exists(o.FontPath) &&
-        !string.IsNullOrWhiteSpace(o.TemplateVersion) && !string.IsNullOrWhiteSpace(o.SignatureStatement) &&
-        (builder.Environment.IsDevelopment() ||
-         !string.IsNullOrWhiteSpace(builder.Configuration["AssessorOnboarding:KeyRingPath"]))),
-        "Enabled assessor contracts require a public origin, private storage, template, Unicode font, template version, signature statement and a persistent key ring outside Development.")
-    .Validate(o => !o.Enabled || !Path.GetFullPath(o.StoragePath).StartsWith(
-        Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "wwwroot")), StringComparison.OrdinalIgnoreCase),
-        "Assessor contracts must be stored outside wwwroot.")
+        File.Exists(o.TemplatePath) && File.Exists(o.FontPath) &&
+        !string.IsNullOrWhiteSpace(o.TemplateVersion) && !string.IsNullOrWhiteSpace(o.SignatureStatement)),
+        "Enabled assessor contracts require a public origin, template, Unicode font, template version and signature statement.")
+    .Validate(o => !o.Enabled || string.IsNullOrWhiteSpace(o.StoragePath) ||
+        (Path.IsPathFullyQualified(o.StoragePath) && !Path.GetFullPath(o.StoragePath).StartsWith(
+            Path.GetFullPath(Path.Combine(builder.Environment.ContentRootPath, "wwwroot")), StringComparison.OrdinalIgnoreCase)),
+        "Legacy assessor contract storage must be an absolute path outside wwwroot.")
     .ValidateOnStart();
 builder.Services.AddOptions<UniNet.API.Services.AssessorSmtpOptions>()
     .Bind(builder.Configuration.GetSection("AssessorOnboarding:Smtp"))
@@ -140,6 +153,17 @@ var onboardingProtection = builder.Services.AddDataProtection();
 var onboardingKeyRing = builder.Configuration["AssessorOnboarding:KeyRingPath"];
 if (!string.IsNullOrWhiteSpace(onboardingKeyRing))
     onboardingProtection.PersistKeysToFileSystem(new DirectoryInfo(onboardingKeyRing)).SetApplicationName("UniNet");
+else if (builder.Configuration.GetValue<bool>("AssessorOnboarding:Enabled") &&
+    (!builder.Environment.IsDevelopment() ||
+     !string.IsNullOrWhiteSpace(builder.Configuration["AssessorOnboarding:KeyRingCertificateBase64"])))
+{
+    var certificate = UniNet.API.Services.PostgresDataProtectionKeyRepository.LoadCertificate(builder.Configuration);
+    onboardingProtection.SetApplicationName("UniNet").ProtectKeysWithCertificate(certificate);
+    builder.Services.AddSingleton<UniNet.API.Services.PostgresDataProtectionKeyRepository>();
+    builder.Services.AddOptions<KeyManagementOptions>()
+        .Configure<UniNet.API.Services.PostgresDataProtectionKeyRepository>((options, repository) =>
+            options.XmlRepository = repository);
+}
 builder.Services.AddScoped<AdminUsersService>();
 builder.Services.AddScoped<AdminSkillsService>();
 builder.Services.AddScoped<AdminPermissionService>();

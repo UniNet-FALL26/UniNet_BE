@@ -60,6 +60,9 @@ public sealed class AssessorContractFiles(IOptions<AssessorContractOptions> opti
 
     public async Task<byte[]> Read(string key, string sha256, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(settings.StoragePath))
+            throw MissingOriginal();
+
         byte[] bytes;
         try
         {
@@ -67,12 +70,14 @@ public sealed class AssessorContractFiles(IOptions<AssessorContractOptions> opti
         }
         catch (IOException ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
-            throw new AuthException("CONTRACT_FILE_MISSING",
-                "Máy chủ này không có tệp hợp đồng gốc. Vui lòng kiểm tra nơi hợp đồng được tạo và kho lưu trữ.", 404);
+            throw MissingOriginal();
         }
         VerifyHash(bytes, sha256);
         return bytes;
     }
+
+    private static AuthException MissingOriginal() => new("CONTRACT_FILE_MISSING",
+        "Máy chủ này không có tệp hợp đồng gốc. Vui lòng kiểm tra nơi hợp đồng được tạo và kho lưu trữ.", 404);
 
     internal static void VerifyHash(byte[] bytes, string sha256)
     {

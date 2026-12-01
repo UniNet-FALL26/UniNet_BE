@@ -44,10 +44,10 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
                 Require(pending.VerificationReservationId == verification.ReservationId && pending.ExpiredAt > reservationNow &&
                     pending.ExpiredAt == verification.ReservedUntil, "PAYMENT_RECONCILIATION_REQUIRED",
                     "Resolve the existing checkout before requesting another payment.", 409);
-                return (Transaction: pending, Created: false);
+                return (Transaction: pending, Redirects: ((string ReturnUrl, string CancelUrl)?)null);
             }
 
-            options.RequireCheckoutConfiguration(requireLinkDuration: false);
+            var redirects = options.RequireCheckoutConfiguration(forVerification: true);
             provider.EnsureConfigured();
             var package = await db.Packages.AsNoTracking().FirstOrDefaultAsync(p => p.Id == verification.PackageId, ct);
             Require(package != null && package.IsActive && package.Type == PackageType.Verification &&
@@ -68,17 +68,18 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
             };
             verification.UpdatedAt = now;
             db.Transactions.Add(transaction);
-            return (Transaction: transaction, Created: true);
+            return (Transaction: transaction, Redirects: ((string ReturnUrl, string CancelUrl)?)redirects);
         }, ct);
 
-        if (!attempt.Created) return TransactionMapping.ToResponse(attempt.Transaction, verificationId);
+        if (attempt.Redirects is not { } checkoutRedirects)
+            return TransactionMapping.ToResponse(attempt.Transaction, verificationId);
         var transaction = attempt.Transaction;
         ProviderPaymentResult result;
         try
         {
             // Local pending row and association are committed before any external request.
             result = await provider.CreatePaymentAsync(new(transaction.ProviderOrderCode!, (long)transaction.Amount,
-                "UniNet verification", options.ReturnUrl!, options.CancelUrl!, transaction.ExpiredAt!.Value), ct);
+                "UniNet verification", checkoutRedirects.ReturnUrl, checkoutRedirects.CancelUrl, transaction.ExpiredAt!.Value), ct);
         }
         catch (PaymentProviderException ex)
         {
@@ -123,20 +124,41 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
         await GetOwnedVerificationAsync(transaction.VerificationId.Value, accountId, ct);
         Require(PaymentOptions.Load(configuration).AllowUserReconciliation, "RECONCILIATION_DISABLED",
             "User-triggered payment reconciliation is disabled.", 403);
+        return await ReconcilePaymentAsync(transaction, transaction.VerificationId.Value, ct);
+    }
+
+    public async Task<TransactionResponse> ReconcileForAdminAsync(Guid verificationId, Guid transactionId,
+        Guid accountId, CancellationToken ct = default)
+    {
+        Require(await db.Accounts.AnyAsync(a => a.Id == accountId && a.Role == AccountRole.Admin &&
+            a.Status == AccountStatus.Active, ct), "FORBIDDEN", "An active admin account is required.", 403);
+        await NotificationPermissionPolicy.RequireAsync(db, accountId, NotificationPermissionPolicy.EvidenceReview, ct);
+        var transaction = await db.Transactions.AsNoTracking()
+            .SingleOrDefaultAsync(t => t.Id == transactionId && t.VerificationId == verificationId, ct)
+            ?? throw NotFound();
+        var response = await ReconcilePaymentAsync(transaction, verificationId, ct);
+        logger.LogInformation("Admin {AccountId} reconciled verification payment {TransactionId}: {Status} / {Code}",
+            accountId, transactionId, response.Status, response.DiagnosticCode);
+        return response;
+    }
+
+    private async Task<TransactionResponse> ReconcilePaymentAsync(Transaction transaction, Guid verificationId,
+        CancellationToken ct)
+    {
         Require(transaction.PaymentMethod == provider.Name && !string.IsNullOrWhiteSpace(transaction.ProviderOrderCode),
             "UNSUPPORTED_PAYMENT_PROVIDER", "This payment provider is not supported for reconciliation.", 409);
         if (transaction.Status == PaymentStatus.Success)
-            return TransactionMapping.ToResponse(transaction, transaction.VerificationId.Value);
+            return TransactionMapping.ToResponse(transaction, verificationId);
         ProviderPaymentResult result;
         try { result = await provider.GetPaymentStatusAsync(transaction.ProviderOrderCode, ct); }
         catch (PaymentProviderException ex)
         {
             logger.LogWarning("Payment reconciliation {TransactionId} / {OrderCode}: {Code}",
                 transaction.Id, transaction.ProviderOrderCode, ex.Code);
-            return await RecordProviderProblemAsync(transactionId, ex, creating: false);
+            return await RecordProviderProblemAsync(transaction.Id, ex, creating: false);
         }
         using var persistence = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        return await ApplyAsync(transactionId, result, persistence.Token);
+        return await ApplyAsync(transaction.Id, result, persistence.Token);
     }
 
     public async Task<PaymentWebhookResponse> HandlePayOSWebhookAsync(JsonElement payload, CancellationToken ct = default)
@@ -156,10 +178,14 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
     // Only the backend worker calls this; no user-triggered refund or reconciliation authorization is bypassed by a route.
     public async Task ReconcilePendingInBackgroundAsync(DateTimeOffset now, CancellationToken ct)
     {
-        var cutoff = now.AddMinutes(-5);
+        var activeCheckoutCutoff = now.AddSeconds(-10);
+        var retryCutoff = now.AddMinutes(-5);
         var pending = await db.Transactions.AsNoTracking().Where(t => t.Status == PaymentStatus.Pending &&
             t.VerificationId.HasValue && t.PaymentMethod == provider.Name && t.ProviderOrderCode != null &&
-            t.UpdatedAt <= cutoff).OrderBy(t => t.UpdatedAt).Select(t => new { t.Id, t.ProviderOrderCode }).Take(50).ToListAsync(ct);
+            (t.UpdatedAt <= retryCutoff ||
+             (t.ExpiredAt > now && t.ProviderPaymentLinkId != null && t.UpdatedAt <= activeCheckoutCutoff &&
+              (t.FailureReason == null || t.FailureReason == "PARTIAL_PAYMENT_PENDING"))))
+            .OrderBy(t => t.UpdatedAt).Select(t => new { t.Id, t.ProviderOrderCode }).Take(50).ToListAsync(ct);
         foreach (var payment in pending)
         {
             db.ChangeTracker.Clear();

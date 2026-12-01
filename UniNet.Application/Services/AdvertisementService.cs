@@ -128,7 +128,7 @@ public sealed class AdvertisementService(
             }
         }
 
-        options.RequireCheckoutConfiguration();
+        var redirects = options.RequireCheckoutConfiguration(forVerification: false);
 
         var now = DateTimeOffset.UtcNow;
         var orderCode = ((BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8)) & ((1UL << 52) - 1)) + 1)
@@ -168,8 +168,8 @@ public sealed class AdvertisementService(
             OrderCode: transaction.ProviderOrderCode,
             AmountVnd: (long)transaction.Amount,
             Description: safeDescription,
-            ReturnUrl: options.ReturnUrl!,
-            CancelUrl: options.CancelUrl!,
+            ReturnUrl: redirects.ReturnUrl,
+            CancelUrl: redirects.CancelUrl,
             ExpiresAt: transaction.ExpiredAt.Value
         ), ct);
 
