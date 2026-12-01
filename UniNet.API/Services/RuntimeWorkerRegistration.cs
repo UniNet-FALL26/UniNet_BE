@@ -9,9 +9,13 @@ public static class RuntimeWorkerRegistration
     {
         var enabled = configuration.GetValue("BackgroundWorkers:Enabled", true);
         var unrelatedDisabled = isE2E && configuration.GetValue("GitHubE2E:DisableUnrelatedWorkers", false);
+        // An explicit Assessor override is independent of the master gate. Absent it,
+        // preserve legacy behavior, including E2E unrelated-worker isolation.
+        var assessorEnabled = configuration.GetValue<bool?>("AssessorOnboarding:Worker:Enabled") ?? enabled;
+        if (assessorEnabled && !unrelatedDisabled)
+            services.AddHostedService<AssessorContractWorker>();
         if (enabled && !unrelatedDisabled)
         {
-            services.AddHostedService<AssessorContractWorker>();
             services.AddHostedService<NotificationBackgroundWorker>();
             services.AddHostedService<ChatDeliveryWorker>();
             services.AddHostedService<VerificationBackgroundWorker>();

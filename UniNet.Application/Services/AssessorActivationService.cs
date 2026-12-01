@@ -81,8 +81,10 @@ public sealed class AssessorActivationService(
     public async Task ApproveNext(CancellationToken ct)
     {
         if (!options.Value.Enabled) return;
+        var cutoff = options.Value.ProcessingCutoff();
         var now = clock.GetUtcNow();
         var id = await db.AssessorOnboardings.AsNoTracking().Where(x =>
+            (!cutoff.HasValue || x.CreatedAt >= cutoff.Value) &&
             x.Status == AssessorOnboardingStatus.AwaitingApproval && x.AutoApprove &&
             x.AutoApproveAt != null && x.AutoApproveAt <= now && x.SignedAt != null &&
             x.EmailConfirmedAt != null && x.ContractSha256 != null)

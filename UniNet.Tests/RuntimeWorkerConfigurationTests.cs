@@ -9,6 +9,37 @@ namespace UniNet.Tests;
 
 public sealed class RuntimeWorkerConfigurationTests
 {
+    public static IEnumerable<object?[]> AssessorFlagCombinations()
+    {
+        foreach (bool? master in new bool?[] { null, false, true })
+        foreach (bool? assessor in new bool?[] { null, false, true })
+        foreach (var e2e in new[] { false, true })
+        foreach (var isolation in new[] { false, true })
+            yield return new object?[] { master, assessor, e2e, isolation };
+    }
+
+    [Theory]
+    [MemberData(nameof(AssessorFlagCombinations))]
+    public void AssessorOverrideDoesNotActivateOtherWorkers(bool? master, bool? assessor, bool e2e, bool isolation)
+    {
+        IConfiguration Config(bool? worker) => new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> {
+            ["BackgroundWorkers:Enabled"] = master?.ToString(),
+            ["AssessorOnboarding:Worker:Enabled"] = worker?.ToString(),
+            ["GitHubE2E:DisableUnrelatedWorkers"] = isolation.ToString()
+        }.Where(x => x.Value is not null)).Build();
+        var services = new ServiceCollection(); services.AddRuntimeWorkers(Config(assessor), e2e);
+        var baseline = new ServiceCollection(); baseline.AddRuntimeWorkers(Config(null), e2e);
+        var workers = services.Where(x => x.ServiceType == typeof(IHostedService)).ToArray();
+        Assert.Equal((assessor ?? master ?? true) && !(e2e && isolation) ? 1 : 0,
+            workers.Count(x => x.ImplementationType == typeof(AssessorContractWorker)));
+        // Include factory-based session revocation registration in the comparison.
+        Assert.Equal(baseline.Where(x => x.ServiceType == typeof(IHostedService) && x.ImplementationType != typeof(AssessorContractWorker)).Select(x => x.ImplementationType),
+            workers.Where(x => x.ImplementationType != typeof(AssessorContractWorker)).Select(x => x.ImplementationType));
+        Assert.All(workers.Where(x => x.ImplementationType is not null).GroupBy(x => x.ImplementationType), group => Assert.Single(group));
+        if (master == false)
+            Assert.DoesNotContain(workers, x => x.ImplementationType is not null && x.ImplementationType != typeof(AssessorContractWorker));
+    }
+
     [Fact]
     public void SharedDatabaseInspectionDisablesPersistentWorkersAndRetainsSessionRevocation()
     {
