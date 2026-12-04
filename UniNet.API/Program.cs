@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.AspNetCore.DataProtection.KeyManagement;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Text;
@@ -71,15 +70,11 @@ builder.Services.AddSingleton<IGoogleTokenVerifier, GoogleTokenVerifier>();
 builder.Services.AddScoped<MessagingService>();
 builder.Services.AddHttpClient("ChatPush", client => client.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddSingleton<IChatPushSender, UniNet.API.Services.FcmChatPushSender>();
-builder.Services.AddHostedService<UniNet.API.Services.ChatDeliveryWorker>();
 builder.Services.AddHttpClient<IChatAttachmentStorage, UniNet.API.Services.ChatCloudStorage>(client => client.Timeout = TimeSpan.FromMinutes(2))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-builder.Services.AddScoped<AssessorOnboardingService>();
 builder.Services.AddScoped<AssessorContractService>();
 builder.Services.AddScoped<AssessorActivationService>();
 builder.Services.AddScoped<AssessorOnboardingEmailQueue>();
-builder.Services.AddScoped<AssessorContractTasks>();
-builder.Services.AddSingleton<AssessorContractSecrets>();
 builder.Services.AddScoped<IAssessorContractFiles, AssessorContractFiles>();
 var assessorMailProvider = builder.Configuration["AssessorOnboarding:MailProvider"] ?? "Smtp";
 if (assessorMailProvider.Equals("Brevo", StringComparison.OrdinalIgnoreCase))
@@ -98,6 +93,9 @@ else
 }
 builder.Services.AddOptions<AssessorContractOptions>()
     .Bind(builder.Configuration.GetSection("AssessorOnboarding"))
+    .Validate(o => !o.FreshDataOnly || (o.FreshDataFromUtc is { } cutoff &&
+        cutoff.Offset == TimeSpan.Zero && cutoff > DateTimeOffset.UnixEpoch),
+        "Fresh-data onboarding requires an explicit UTC processing cutoff.")
     .PostConfigure(o =>
     {
         if (string.IsNullOrWhiteSpace(o.TemplatePath))
@@ -150,21 +148,7 @@ builder.Services.AddRateLimiter(o =>
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
 });
-var onboardingProtection = builder.Services.AddDataProtection();
-var onboardingKeyRing = builder.Configuration["AssessorOnboarding:KeyRingPath"];
-if (!string.IsNullOrWhiteSpace(onboardingKeyRing))
-    onboardingProtection.PersistKeysToFileSystem(new DirectoryInfo(onboardingKeyRing)).SetApplicationName("UniNet");
-else if (builder.Configuration.GetValue<bool>("AssessorOnboarding:Enabled") &&
-    (!builder.Environment.IsDevelopment() ||
-     !string.IsNullOrWhiteSpace(builder.Configuration["AssessorOnboarding:KeyRingCertificateBase64"])))
-{
-    var certificate = UniNet.API.Services.PostgresDataProtectionKeyRepository.LoadCertificate(builder.Configuration);
-    onboardingProtection.SetApplicationName("UniNet").ProtectKeysWithCertificate(certificate);
-    builder.Services.AddSingleton<UniNet.API.Services.PostgresDataProtectionKeyRepository>();
-    builder.Services.AddOptions<KeyManagementOptions>()
-        .Configure<UniNet.API.Services.PostgresDataProtectionKeyRepository>((options, repository) =>
-            options.XmlRepository = repository);
-}
+UniNet.API.Services.AssessorDataProtectionRegistration.AddAssessorDataProtection(builder.Services, builder.Configuration);
 builder.Services.AddScoped<AdminUsersService>();
 builder.Services.AddScoped<AdminSkillsService>();
 builder.Services.AddScoped<AdminPermissionService>();
@@ -223,6 +207,8 @@ builder.Services.AddScoped<UniNet.Application.Interfaces.IProjectGitIdentityServ
 builder.Services.AddScoped<IGitSyncJobService, GitSyncJobService>();
 builder.Services.AddScoped<IGitSyncJobProcessor, GitHubSyncJobProcessor>();
 builder.Services.AddScoped<IProjectGitActivityService, ProjectGitActivityService>();
+builder.Services.AddSingleton(new GitInsightsLimits());
+builder.Services.AddScoped<IGitInsightsService, GitInsightsService>();
 builder.Services.AddScoped<IGitHubWebhookService, GitHubWebhookService>();
 builder.Services.AddScoped<IGitHubAppWebhookService, GitHubAppWebhookService>();
 builder.Services.AddScoped<GitHubAppWebhookConsumer>();
@@ -283,6 +269,7 @@ var figmaOrigins = phase3E2EEnvironment
 
 var allowedOrigins = origins
     .Concat(figmaOrigins)
+    .Concat(phase3E2EEnvironment ? Array.Empty<string>() : new[] { "https://uninet-pearl.vercel.app" })
     .Distinct(StringComparer.OrdinalIgnoreCase)
     .ToArray();
 

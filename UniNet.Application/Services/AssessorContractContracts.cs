@@ -9,6 +9,16 @@ namespace UniNet.Application.Services;
 public sealed class AssessorContractOptions
 {
     public bool Enabled { get; set; }
+    public bool FreshDataOnly { get; set; }
+    public DateTimeOffset? FreshDataFromUtc { get; set; }
+
+    public DateTimeOffset? ProcessingCutoff()
+    {
+        if (!FreshDataOnly) return null;
+        if (FreshDataFromUtc is not { } cutoff || cutoff.Offset != TimeSpan.Zero || cutoff <= DateTimeOffset.UnixEpoch)
+            throw new InvalidOperationException("Fresh-data onboarding requires an explicit UTC processing cutoff.");
+        return cutoff;
+    }
     public string PublicBaseUrl { get; set; } = "";
     public string StoragePath { get; set; } = "";
     public string TemplatePath { get; set; } = "";

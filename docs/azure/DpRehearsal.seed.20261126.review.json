@@ -1,0 +1,53 @@
+{
+  "location": "southeastasia",
+  "properties": {
+    "template": {
+      "volumes": [
+        {
+          "name": "dp-share",
+          "mountOptions": "uid=1654,gid=1654,dir_mode=0700,file_mode=0600,vers=3.1.1,nosharesock,cache=strict,actimeo=1",
+          "storageName": "uninet-dp-smb",
+          "storageType": "AzureFile"
+        }
+      ],
+      "containers": [
+        {
+          "args": [
+            "-c",
+            "set -eu\nawk '$2 == \"/mnt/uninet/github-keyring\" && $3 == \"cifs\" { found=1 } END { exit !found }' /proc/mounts\nprintf '{\"CifsMountVerified\":true}\\n'\nexec dotnet DpPersistenceRehearsal.dll \"$@\"",
+            "uninet-synthetic-mount-guard",
+            "--phase",
+            "seed",
+            "--root",
+            "/mnt/uninet/github-keyring/rehearsal/synthetic-20261126-transport-resume"
+          ],
+          "name": "synthetic-dp",
+          "command": [
+            "sh"
+          ],
+          "image": "docker.io/trangtanduoc/uninet-dp-rehearsal@sha256:7b9a80658cae3b04a97236803c84a0a5f2f0d5f82f33d513e9b8b8cfcdcc928e",
+          "volumeMounts": [
+            {
+              "mountPath": "/mnt/uninet/github-keyring",
+              "volumeName": "dp-share"
+            }
+          ],
+          "resources": {
+            "cpu": 0.5,
+            "memory": "1Gi"
+          }
+        }
+      ]
+    },
+    "environmentId": "/subscriptions/395259d2-88e2-44e1-8d0e-4d0c4973fde7/resourceGroups/rg-uninet-student/providers/Microsoft.App/managedEnvironments/uninet-env",
+    "configuration": {
+      "manualTriggerConfig": {
+        "replicaCompletionCount": 1,
+        "parallelism": 1
+      },
+      "triggerType": "Manual",
+      "replicaTimeout": 120,
+      "replicaRetryLimit": 0
+    }
+  }
+}

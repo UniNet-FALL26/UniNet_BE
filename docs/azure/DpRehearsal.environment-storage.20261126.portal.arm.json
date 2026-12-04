@@ -1,0 +1,19 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "resources": [
+    {
+      "type": "Microsoft.App/managedEnvironments/storages",
+      "apiVersion": "2024-03-01",
+      "name": "uninet-env/uninet-dp-smb",
+      "properties": {
+        "azureFile": {
+          "accountName": "stuninetdp395259d2",
+          "accountKey": "[listKeys(resourceId('Microsoft.Storage/storageAccounts', 'stuninetdp395259d2'), '2023-05-01').keys[0].value]",
+          "shareName": "github-keyring",
+          "accessMode": "ReadWrite"
+        }
+      }
+    }
+  ]
+}

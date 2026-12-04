@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "image": "docker.io/trangtanduoc/uninet-dp-rehearsal@sha256:13a9da8c40ef5bc785076a17cc94b6a09bbb822c695a72c68dee9c2ed215dcff",
+  "registryVerified": true,
+  "templates": {
+    "seed": "64fe1f0a2be02a31d8721acd93d86b8ca566cce8929077cb465d58b738f5e7fe",
+    "verify": "76c7a8442d193fa3951f0bb3be6e7671fa884a922b41a490cd99b70b5a93da84"
+  }
+}
