@@ -207,6 +207,8 @@ builder.Services.AddScoped<UniNet.Application.Interfaces.IProjectGitIdentityServ
 builder.Services.AddScoped<IGitSyncJobService, GitSyncJobService>();
 builder.Services.AddScoped<IGitSyncJobProcessor, GitHubSyncJobProcessor>();
 builder.Services.AddScoped<IProjectGitActivityService, ProjectGitActivityService>();
+builder.Services.AddSingleton(new GitInsightsLimits());
+builder.Services.AddScoped<IGitInsightsService, GitInsightsService>();
 builder.Services.AddScoped<IGitHubWebhookService, GitHubWebhookService>();
 builder.Services.AddScoped<IGitHubAppWebhookService, GitHubAppWebhookService>();
 builder.Services.AddScoped<GitHubAppWebhookConsumer>();
