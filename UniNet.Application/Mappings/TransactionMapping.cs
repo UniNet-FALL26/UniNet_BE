@@ -12,9 +12,7 @@ public static class TransactionMapping
     public static TransactionResponse ToResponse(Transaction transaction, Guid verificationId, string checkoutUrl = null) => new(
         transaction.Id, verificationId, transaction.PackageId, transaction.Amount, "VND",
         transaction.Status, transaction.PaymentMethod, transaction.ProviderOrderCode,
-        transaction.ProviderPaymentLinkId, checkoutUrl ??
-            (transaction.Status == PaymentStatus.Pending && transaction.ExpiredAt > DateTimeOffset.UtcNow &&
-                transaction.FailureReason == null ? transaction.VerificationCheckoutUrl : null), transaction.PaidAt,
+        transaction.ProviderPaymentLinkId, checkoutUrl, transaction.PaidAt,
         transaction.ExpiredAt, transaction.CreatedAt, transaction.UpdatedAt,
         transaction.Status == PaymentStatus.Pending &&
             ((transaction.VerificationId.HasValue && string.IsNullOrWhiteSpace(transaction.PaymentQrCode)) || transaction.FailureReason != null),

@@ -44,7 +44,8 @@ public sealed partial class TransactionTests
         var reused = await f.CheckoutAsync();
         Assert.Equal(result.Id, reused.Id);
         Assert.Equal(result.QrCode, reused.QrCode);
-        Assert.Equal(result.CheckoutUrl, reused.CheckoutUrl);
+        Assert.Null(reused.CheckoutUrl);
+        Assert.Null((await f.Db.Transactions.AsNoTracking().SingleAsync()).VerificationCheckoutUrl);
         Assert.Equal(37000, reused.AmountVnd);
         Assert.Equal(1, f.Provider.CreateCalls);
         Assert.Equal(ProjectVerificationStatus.Pending, f.Verification.Status);
