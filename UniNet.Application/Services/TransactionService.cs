@@ -89,7 +89,13 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
         }
         // A disconnected frontend must not prevent saving a provider result already received.
         using var persistence = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        return await ApplyAsync(transaction.Id, result, persistence.Token);
+        var response = await ApplyAsync(transaction.Id, result, persistence.Token);
+        return response.Status == PaymentStatus.Pending && response.DiagnosticCode == null &&
+            response.ExpiredAt > DateTimeOffset.UtcNow &&
+            Uri.TryCreate(result.CheckoutUrl, UriKind.Absolute, out var checkoutUri) &&
+            checkoutUri.Scheme == Uri.UriSchemeHttps && checkoutUri.UserInfo.Length == 0
+            ? response with { CheckoutUrl = checkoutUri.AbsoluteUri }
+            : response;
     }
 
     public async Task<TransactionsResponse> GetHistoryAsync(Guid verificationId, Guid accountId,
@@ -225,9 +231,6 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
                 "PayOS has not confirmed the full payment amount.", 409);
             var now = DateTimeOffset.UtcNow;
             transaction.ProviderPaymentLinkId = result.PaymentLinkId;
-            if (Uri.TryCreate(result.CheckoutUrl, UriKind.Absolute, out var checkoutUri) &&
-                checkoutUri.Scheme == Uri.UriSchemeHttps && checkoutUri.UserInfo.Length == 0)
-                transaction.VerificationCheckoutUrl = checkoutUri.AbsoluteUri;
             if (!string.IsNullOrWhiteSpace(result.QrCode))
             {
                 Require(result.QrCode.Length <= 4096,

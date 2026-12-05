@@ -65,6 +65,17 @@ index 486271b..24d7458 100644
  
    useEffect(() => {
      if (account && snapshot?.transaction) void rememberPayment({ accountId: account.id, verificationId: id, transactionId: snapshot.transaction.id, projectId });
+@@ -183,8 +194,9 @@
+       setSnapshot(latest);
+       if (canRenewExpiredCheckout(latest.detail, latest.transaction, Date.now())) {
+-        await payments.renew(id);
++        const renewed = await payments.renew(id);
+         if (!isCurrent()) return;
+         latest = await loadVerificationCheckout(id);
+         if (!isCurrent()) return;
++        if (latest.transaction?.id === renewed.id && renewed.checkoutUrl) latest = { ...latest, transaction: { ...latest.transaction, checkoutUrl: renewed.checkoutUrl } };
+         setSnapshot(latest); setNow(Date.now());
+         if (checkoutLink(latest.transaction, latest.detail, Date.now())) await launchCheckout(latest, isCurrent);
 diff --git a/src/services/verification-payment.service.ts b/src/services/verification-payment.service.ts
 index 6b39885..e6dc31f 100644
 --- a/src/services/verification-payment.service.ts
