@@ -37,6 +37,14 @@ public sealed class TransactionController(ITransactionService transactions) : Co
     public Task<TransactionResponse> Get(Guid verificationId, Guid transactionId, CancellationToken ct)
         => transactions.GetAsync(verificationId, transactionId, AccountId, ct);
 
+    [HttpPost("{transactionId:guid}/reconcile")]
+    public async Task<TransactionResponse> Reconcile(Guid verificationId, Guid transactionId, CancellationToken ct)
+    {
+        var accountId = AccountId;
+        await transactions.GetAsync(verificationId, transactionId, accountId, ct);
+        return await transactions.ReconcileAsync(transactionId, accountId, ct);
+    }
+
     /// <summary>PayOS webhook được xác thực bằng checksum signature, không dùng JWT.</summary>
     [AllowAnonymous, HttpPost("~/api/webhooks/payos"), RequestSizeLimit(65536)]
     public Task<PaymentWebhookResponse> PayOSWebhook([FromBody] JsonElement payload, CancellationToken ct)

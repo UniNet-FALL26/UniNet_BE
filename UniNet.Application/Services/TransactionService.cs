@@ -225,6 +225,9 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
                 "PayOS has not confirmed the full payment amount.", 409);
             var now = DateTimeOffset.UtcNow;
             transaction.ProviderPaymentLinkId = result.PaymentLinkId;
+            if (Uri.TryCreate(result.CheckoutUrl, UriKind.Absolute, out var checkoutUri) &&
+                checkoutUri.Scheme == Uri.UriSchemeHttps && checkoutUri.UserInfo.Length == 0)
+                transaction.VerificationCheckoutUrl = checkoutUri.AbsoluteUri;
             if (!string.IsNullOrWhiteSpace(result.QrCode))
             {
                 Require(result.QrCode.Length <= 4096,

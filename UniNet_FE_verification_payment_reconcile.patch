@@ -1,0 +1,81 @@
+diff --git a/src/app/payment/result.tsx b/src/app/payment/result.tsx
+index c47fe60..cfa0d3f 100644
+--- a/src/app/payment/result.tsx
++++ b/src/app/payment/result.tsx
+@@ -96,6 +96,7 @@ export default function PaymentResultScreen() {
+       ) : id ? (
+         <VerificationCheckoutScreen
+           verificationId={id}
++          reconcileOnReturn
+           returnProjectId={resolved.projectId}
+         />
+       ) : (
+diff --git a/src/components/projects/VerificationCheckoutScreen.tsx b/src/components/projects/VerificationCheckoutScreen.tsx
+index 486271b..24d7458 100644
+--- a/src/components/projects/VerificationCheckoutScreen.tsx
++++ b/src/components/projects/VerificationCheckoutScreen.tsx
+@@ -51,13 +51,14 @@ function errorText(cause: unknown) {
+ 
+ type CheckoutProps = {
+   verificationId?: string;
++  reconcileOnReturn?: boolean;
+   returnProjectId?: string;
+   projectTitle?: string;
+   embedded?: boolean;
+   onEditSchedule?: () => void;
+ };
+ 
+-export function VerificationCheckoutScreen({ verificationId, returnProjectId, projectTitle, embedded, onEditSchedule }: CheckoutProps = {}) {
++export function VerificationCheckoutScreen({ verificationId, returnProjectId, projectTitle, embedded, onEditSchedule, reconcileOnReturn = false }: CheckoutProps = {}) {
+   const params = useLocalSearchParams<{ id: string; projectId?: string }>();
+   const id = verificationId ?? params.id;
+   const projectId = returnProjectId ?? params.projectId;
+@@ -86,6 +87,7 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
+     let timer: ReturnType<typeof setTimeout> | undefined;
+     let inFlight = false;
+     let failures = 0;
++    let reconcilePending = reconcileOnReturn;
+     const visible = () => AppState.currentState !== 'background' && AppState.currentState !== 'inactive' &&
+       (Platform.OS !== 'web' || typeof document === 'undefined' || document.visibilityState !== 'hidden');
+     async function load() {
+@@ -95,7 +97,16 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
+       setLoading(true);
+       let pending = true;
+       try {
+-        const result = await loadVerificationCheckout(id ?? '', controller.signal);
++        let result = await loadVerificationCheckout(id ?? '', controller.signal);
++        if (reconcilePending && id && result.transaction?.status === 0 && !controller.signal.aborted) {
++          reconcilePending = false;
++          try {
++            await payments.reconcile(id, result.transaction.id, controller.signal);
++            result = await loadVerificationCheckout(id, controller.signal);
++          } catch {
++            // The existing polling path still shows updates if reconciliation is unavailable.
++          }
++        }
+         if (controller.signal.aborted) return;
+         failures = 0;
+         setSnapshot(result); setError(null); setNow(Date.now());
+@@ -134,7 +145,7 @@ export function VerificationCheckoutScreen({ verificationId, returnProjectId, pr
+       subscription.remove(); returning.remove();
+       if (Platform.OS === 'web' && typeof document !== 'undefined') { document.removeEventListener('visibilitychange', foreground); window.removeEventListener('focus', foreground); }
+     };
+-  }, [id, account?.id, revision, restoring, isAuthenticated]));
++  }, [id, account?.id, revision, restoring, isAuthenticated, reconcileOnReturn]));
+ 
+   useEffect(() => {
+     if (account && snapshot?.transaction) void rememberPayment({ accountId: account.id, verificationId: id, transactionId: snapshot.transaction.id, projectId });
+diff --git a/src/services/verification-payment.service.ts b/src/services/verification-payment.service.ts
+index 6b39885..e6dc31f 100644
+--- a/src/services/verification-payment.service.ts
++++ b/src/services/verification-payment.service.ts
+@@ -18,6 +18,9 @@ export const verificationPaymentService = {
+   async renew(verificationId: string) {
+     return validate(await apiRequest<VerificationTransaction>(`${base(verificationId)}/renew`, { method: 'POST', feedback: false }), verificationId);
+   },
++  async reconcile(verificationId: string, transactionId: string, signal?: AbortSignal) {
++    return validate(await apiRequest<VerificationTransaction>(`${base(verificationId)}/${encodeURIComponent(transactionId)}/reconcile`, { method: 'POST', signal, feedback: false }), verificationId);
++  },
+   async get(verificationId: string, transactionId: string, signal?: AbortSignal) {
+     return validate(await apiRequest<VerificationTransaction>(`${base(verificationId)}/${encodeURIComponent(transactionId)}`, { signal }), verificationId);
+   },
