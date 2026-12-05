@@ -28,11 +28,15 @@ public sealed partial class TransactionTests
             Assert.Equal(PaymentStatus.Pending, stored.Status);
             Assert.Equal(f.Verification.Id, stored.VerificationId);
             Assert.Equal(37000, request.AmountVnd);
-            return FakeProvider.Result(request.OrderCode, request.AmountVnd) with { QrCode = "000201-test-payload" };
+            return FakeProvider.Result(request.OrderCode, request.AmountVnd) with
+            {
+                QrCode = "000201-test-payload",
+                CheckoutUrl = "https://pay.payos.vn/web/test"
+            };
         };
         var result = await f.CheckoutAsync();
         Assert.Equal(37000, result.AmountVnd);
-        Assert.Null(result.CheckoutUrl);
+        Assert.Equal("https://pay.payos.vn/web/test", result.CheckoutUrl);
         Assert.Equal("000201-test-payload", result.QrCode);
         Assert.False(result.ReconciliationRequired);
         f.Package.Price = 42000;
@@ -40,6 +44,7 @@ public sealed partial class TransactionTests
         var reused = await f.CheckoutAsync();
         Assert.Equal(result.Id, reused.Id);
         Assert.Equal(result.QrCode, reused.QrCode);
+        Assert.Equal(result.CheckoutUrl, reused.CheckoutUrl);
         Assert.Equal(37000, reused.AmountVnd);
         Assert.Equal(1, f.Provider.CreateCalls);
         Assert.Equal(ProjectVerificationStatus.Pending, f.Verification.Status);

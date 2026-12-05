@@ -4652,6 +4652,9 @@ namespace UniNet.Infrastructure.Data.Migrations
                         .HasMaxLength(4096)
                         .HasColumnType("character varying(4096)");
 
+                    b.Property<string>("VerificationCheckoutUrl")
+                        .HasColumnType("text");
+
                     b.Property<string>("PaymentRef")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)");
