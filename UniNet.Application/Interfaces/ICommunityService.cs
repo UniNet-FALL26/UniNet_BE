@@ -13,6 +13,8 @@ public interface ICommunityService
     Task<Guid> CreatePostAsync(Guid currentUserId, CreatePostRequest request, CancellationToken ct = default);
     Task<string> ToggleReactionAsync(Guid postId, Guid currentUserId);
     Task<string> ToggleBookmarkAsync(Guid postId, Guid currentUserId);
+    Task<List<PostResponse>> GetReactedPostsAsync(Guid currentUserId, int page, int pageSize, CancellationToken ct = default);
+    Task<List<PostResponse>> GetBookmarkedPostsAsync(Guid currentUserId, int page, int pageSize, CancellationToken ct = default);
     Task<List<CommentResponse>> GetCommentsAsync(Guid postId);
 
     // Đổi kiểu trả về thành CommentResponse
