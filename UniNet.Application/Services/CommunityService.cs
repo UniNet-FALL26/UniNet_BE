@@ -25,7 +25,104 @@ public partial class CommunityService : ICommunityService
         _context = context;
         _imageStorage = imageStorage;
     }
+    public async Task<List<PostResponse>> GetReactedPostsAsync(
+        Guid currentUserId, int page, int pageSize, CancellationToken ct = default)
+    {
+        ValidatePagination(page, pageSize);
 
+        // Lấy UserProfile.Id từ AccountId (điều chỉnh tên cột AccountId cho khớp entity UserProfile của bạn)
+        var profileId = await _context.UserProfiles
+            .Where(u => u.AccountId == currentUserId)
+            .Select(u => u.Id)
+            .FirstOrDefaultAsync(ct);
+
+        if (profileId == Guid.Empty)
+            return new List<PostResponse>();
+
+        var query = _context.CommunityPostReactions
+            .AsNoTracking()
+            .Where(r => r.UserId == profileId
+                        && r.Post.Status == (short)CommunityContentStatus.Published
+                        && !r.Post.IsDeleted)
+            .OrderByDescending(r => r.CreatedAt)
+            .ThenByDescending(r => r.PostId)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(r => new PostResponse
+            {
+                Id = r.Post.Id,
+                AuthorUserId = r.Post.AuthorUserId,
+                AuthorName = r.Post.AuthorUser.FullName ?? "",
+                AuthorAvatar = r.Post.AuthorUser.AvatarUrl,
+                AuthorNickname = r.Post.AuthorUser.Nickname ?? "",
+                AuthorActorType = r.Post.AuthorActorType,
+                Description = r.Post.Description,
+                MediaUrls = r.Post.Media
+                    .OrderBy(m => m.DisplayOrder)
+                    .Select(m => m.FileUrl)
+                    .ToList(),
+                FavoriteCount = _context.CommunityPostReactions.Count(x => x.PostId == r.PostId),
+                CommentCount = r.Post.Comments.Count(c => !c.IsDeleted),
+                IsFavorited = true,
+                IsSaved = _context.CommunityPostBookmarks.Any(b => b.PostId == r.PostId && b.UserId == profileId),
+                CreatedAt = r.Post.CreatedAt,
+                UpdatedAt = r.Post.UpdatedAt
+            });
+
+        return await query.ToListAsync(ct);
+    }
+
+    public async Task<List<PostResponse>> GetBookmarkedPostsAsync(
+    Guid currentUserId, int page, int pageSize, CancellationToken ct = default)
+    {
+        ValidatePagination(page, pageSize);
+
+        var profileId = await _context.UserProfiles
+            .Where(u => u.AccountId == currentUserId)
+            .Select(u => u.Id)
+            .FirstOrDefaultAsync(ct);
+
+        if (profileId == Guid.Empty)
+            return new List<PostResponse>();
+
+        var query = _context.CommunityPostBookmarks
+            .AsNoTracking()
+            .Where(b => b.UserId == profileId
+                        && b.Post.Status == (short)CommunityContentStatus.Published
+                        && !b.Post.IsDeleted)
+            .OrderByDescending(b => b.CreatedAt)
+            .ThenByDescending(b => b.PostId)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(b => new PostResponse
+            {
+                Id = b.Post.Id,
+                AuthorUserId = b.Post.AuthorUserId,
+                AuthorName = b.Post.AuthorUser.FullName ?? "",
+                AuthorAvatar = b.Post.AuthorUser.AvatarUrl,
+                AuthorNickname = b.Post.AuthorUser.Nickname ?? "",
+                AuthorActorType = b.Post.AuthorActorType,
+                Description = b.Post.Description,
+                MediaUrls = b.Post.Media
+                    .OrderBy(m => m.DisplayOrder)
+                    .Select(m => m.FileUrl)
+                    .ToList(),
+                FavoriteCount = _context.CommunityPostReactions.Count(x => x.PostId == b.PostId),
+                CommentCount = b.Post.Comments.Count(c => !c.IsDeleted),
+                IsFavorited = _context.CommunityPostReactions.Any(r => r.PostId == b.PostId && r.UserId == profileId),
+                IsSaved = true,
+                CreatedAt = b.Post.CreatedAt,
+                UpdatedAt = b.Post.UpdatedAt
+            });
+
+        return await query.ToListAsync(ct);
+    }
+
+    private static void ValidatePagination(int page, int pageSize)
+    {
+        if (page is < 1 or > 1000000 || pageSize is < 1 or > 50)
+            throw new CommunityException("INVALID_PAGE", "Invalid pagination parameters.");
+    }
     public async Task<List<PostResponse>> GetFeedAsync(
         Guid currentUserId,
         int page,

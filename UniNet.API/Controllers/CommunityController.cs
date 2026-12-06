@@ -85,7 +85,35 @@ public class CommunityController : ControllerBase
             return StatusCode(ex.Status, new { code = ex.Code, message = ex.Message });
         }
     }
+    [HttpGet("posts/liked")]
+    public async Task<IActionResult> GetLikedPosts(
+    [FromQuery] int page = 1, [FromQuery] int pageSize = 10, CancellationToken ct = default)
+    {
+        try
+        {
+            var posts = await _communityService.GetReactedPostsAsync(GetCurrentUserId(), page, pageSize, ct);
+            return Ok(posts);
+        }
+        catch (CommunityException ex)
+        {
+            return StatusCode(ex.Status, new { code = ex.Code, message = ex.Message });
+        }
+    }
 
+    [HttpGet("posts/saved")]
+    public async Task<IActionResult> GetSavedPosts(
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 10, CancellationToken ct = default)
+    {
+        try
+        {
+            var posts = await _communityService.GetBookmarkedPostsAsync(GetCurrentUserId(), page, pageSize, ct);
+            return Ok(posts);
+        }
+        catch (CommunityException ex)
+        {
+            return StatusCode(ex.Status, new { code = ex.Code, message = ex.Message });
+        }
+    }
     [HttpGet("posts/{id}/comments")]
     public async Task<IActionResult> GetComments(Guid id)
     {
