@@ -1,0 +1,22 @@
+{
+  "mode": "PROPOSAL_ONLY_NO_APPLY",
+  "frontendOrigin": "http://localhost:8081",
+  "targetApp": "uninet-backend-api",
+  "mergeEnvironment": {
+    "Cors__Origins__0": "http://localhost:8081",
+    "GitHub__ReturnTargets__web": "http://localhost:8081/github/callback",
+    "GitHubApp__ReturnTargets__web": "http://localhost:8081/github/callback"
+  },
+  "alreadyCorrectDoNotRewrite": {
+    "GitHub__CallbackUrl": "https://uninet-backend-api.bravemoss-bc939933.southeastasia.azurecontainerapps.io/api/github/oauth/callback",
+    "GitHubApp__CallbackUrl": "https://uninet-backend-api.bravemoss-bc939933.southeastasia.azurecontainerapps.io/api/github/app/authorization/callback"
+  },
+  "gates": [
+    "Fresh Azure preflight must confirm Cors__Origins__0 is still unused; preserve other origins and environment entries.",
+    "No rollout until global Data Protection restart safety and explicit rollout approval.",
+    "HTTP loopback return URLs are allowed by OAuth/App authorization services; enabled App deployment-readiness validation is HTTPS-only.",
+    "Do not enable GitHub App or weaken deployment-readiness validation; use a separately approved HTTPS FE tunnel when full App deployment is required.",
+    "Production-only deployment-plan HTTPS-origin guard must not be bypassed by treating localhost as a production domain.",
+    "Do not alter Neon/JWT/registry, worker flags, GitHub provider settings, or any business records."
+  ]
+}

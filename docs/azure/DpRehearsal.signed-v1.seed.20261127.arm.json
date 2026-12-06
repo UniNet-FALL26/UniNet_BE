@@ -1,0 +1,97 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "usage": "CONTROLLER_ONLY: signing secret injected over HTTPS in RAM; never deploy this file directly"
+  },
+  "parameters": {
+    "challenge": {
+      "type": "string"
+    },
+    "image": {
+      "type": "string"
+    },
+    "runId": {
+      "type": "string"
+    },
+    "syntheticRoot": {
+      "type": "string"
+    }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.App/jobs",
+      "apiVersion": "2024-03-01",
+      "name": "uninet-dp-rehearsal",
+      "location": "southeastasia",
+      "properties": {
+        "environmentId": "/subscriptions/395259d2-88e2-44e1-8d0e-4d0c4973fde7/resourceGroups/rg-uninet-student/providers/Microsoft.App/managedEnvironments/uninet-env",
+        "configuration": {
+          "triggerType": "Manual",
+          "replicaTimeout": 120,
+          "replicaRetryLimit": 0,
+          "manualTriggerConfig": {
+            "parallelism": 1,
+            "replicaCompletionCount": 1
+          }
+        },
+        "template": {
+          "containers": [
+            {
+              "name": "synthetic-dp",
+              "image": "docker.io/trangtanduoc/uninet-dp-rehearsal@sha256:13a9da8c40ef5bc785076a17cc94b6a09bbb822c695a72c68dee9c2ed215dcff",
+              "resources": {
+                "cpu": 0.5,
+                "memory": "1Gi"
+              },
+              "command": [
+                "sh"
+              ],
+              "args": [
+                "-c",
+                "umask 077\nset -eu\nawk '$2 == \"/mnt/uninet/github-keyring\" && $3 == \"cifs\" { ok=1 } END { exit !ok }' /proc/mounts\nexec dotnet DpSignedRehearsal.dll \"$@\"",
+                "uninet-signed-mount-guard",
+                "--phase",
+                "seed",
+                "--root",
+                "[parameters('syntheticRoot')]"
+              ],
+              "env": [
+                {
+                  "name": "SYNTHETIC_CHALLENGE",
+                  "value": "[parameters('challenge')]"
+                },
+                {
+                  "name": "SYNTHETIC_IMAGE",
+                  "value": "[parameters('image')]"
+                },
+                {
+                  "name": "SYNTHETIC_RUN_ID",
+                  "value": "[parameters('runId')]"
+                },
+                {
+                  "name": "SYNTHETIC_SIGNING_KEY",
+                  "secretRef": "receipt-signing-seed"
+                }
+              ],
+              "volumeMounts": [
+                {
+                  "volumeName": "dp-share",
+                  "mountPath": "/mnt/uninet/github-keyring"
+                }
+              ]
+            }
+          ],
+          "volumes": [
+            {
+              "name": "dp-share",
+              "storageType": "AzureFile",
+              "storageName": "uninet-dp-smb",
+              "mountOptions": "uid=1654,gid=1654,dir_mode=0700,file_mode=0600,vers=3.1.1,nosharesock,cache=strict,actimeo=1"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

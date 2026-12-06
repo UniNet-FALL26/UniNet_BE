@@ -1,0 +1,35 @@
+{
+  "mode": "REVIEW_ONLY_NO_REMOTE_WRITE",
+  "groups": {
+    "CorsLocalDevelopment": {
+      "bindings": { "Cors__Origins__0": "http://localhost:8081" },
+      "requiresRevisionReplacement": true,
+      "blockedBy": ["Restart-safety proof", "Specific rollout approval", "Verified immutable baseline/candidate image"]
+    },
+    "CloudinarySecretsOnly": {
+      "secretVersion": "20261126",
+      "newSecretNames": ["uninet-cloudinary-cloudname-20261126", "uninet-cloudinary-apikey-20261126", "uninet-cloudinary-apisecret-20261126"],
+      "bindingsApplied": false,
+      "requiresRevisionReplacement": false,
+      "readyForScopedApproval": true
+    },
+    "AssessorBrevo": {
+      "proposedSecretNames": ["uninet-assessor-brevo-apikey-20261126", "uninet-assessor-brevo-from-20261126"],
+      "proposedBindings": {
+        "AssessorOnboarding__MailProvider": "Brevo",
+        "AssessorOnboarding__PublicBaseUrl": "https://uninet-backend-api.bravemoss-bc939933.southeastasia.azurecontainerapps.io"
+      },
+      "retainExistingFlag": { "AssessorOnboarding__Enabled": "false" },
+      "blockedBy": ["Brevo permission_denied: account and senders GET", "Sender/send permission not verified", "Restart-safety and rollout approval for bindings"],
+      "readyToApply": false
+    },
+    "GitHub": {
+      "preserveAzureCallbacks": true,
+      "keepAppSyncWorkersOff": true,
+      "readyToApply": false,
+      "blockedBy": ["Data Protection compatibility/persistence", "Return-target contract", "Explicit feature approval"]
+    }
+  },
+  "doNotDeployFromDotenv": ["Render callbacks", "Windows PEM/PFX/ring paths", "GitHub App/Sync true flags", "Neon/JWT/registry changes", "Unused SMTP credentials while Brevo selected"],
+  "rawValuesIncluded": false
+}

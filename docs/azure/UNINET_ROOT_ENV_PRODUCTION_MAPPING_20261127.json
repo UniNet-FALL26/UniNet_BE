@@ -1,0 +1,1041 @@
+{
+  "schemaVersion": 1,
+  "generatedAtUtc": "2026-11-27T10:33:23.519424+00:00",
+  "credentialSource": "ROOT .env ONLY",
+  "e2eCredentialSourcesUsed": false,
+  "azureSnapshotTimestamp": "2026-11-27T10:30:42.220649+00:00",
+  "rootVariableCount": 47,
+  "duplicateNamesLastOccurrenceWins": [],
+  "secretValuesIncluded": false,
+  "azureWrites": 0,
+  "historicalControllerFailureCause": "NOT_CONFIRMED_DIAGNOSTIC_CONTEXT_NOT_PRESERVED",
+  "newSecretStagingPermittedByThisMapping": false,
+  "rootVariables": [
+    {
+      "rootVariable": "BackgroundWorkers__Enabled",
+      "canonicalKey": "BackgroundWorkers:Enabled",
+      "azureEnvironmentVariable": "BackgroundWorkers__Enabled",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/RuntimeWorkerRegistration.cs:10",
+        "UniNet.Application/Services/GitContributionAdjustmentService.cs:16"
+      ],
+      "requiredCondition": "Optional; defaults/host control",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": true,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PRESERVE_AZURE_OFF_NO_FEATURE_ACTIVATION"
+    },
+    {
+      "rootVariable": "ConnectionStrings__UniNet",
+      "canonicalKey": "ConnectionStrings:UniNet",
+      "azureEnvironmentVariable": "ConnectionStrings__UniNet",
+      "aliasRenameRequired": false,
+      "sensitivity": "SECRET",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Program.cs:54",
+        "UniNet.Infrastructure/Data/UniNetDbContextFactory.cs:10"
+      ],
+      "requiredCondition": "Startup required",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": true,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PRESERVE_AZURE_CREDENTIAL_DO_NOT_REPLACE_FROM_ROOT"
+    },
+    {
+      "rootVariable": "Jwt__Key",
+      "canonicalKey": "Jwt:Key",
+      "azureEnvironmentVariable": "Jwt__Key",
+      "aliasRenameRequired": false,
+      "sensitivity": "SECRET",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Program.cs:56",
+        "UniNet.Application/Services/AuthService.cs:234"
+      ],
+      "requiredCondition": "Startup required",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": true,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PRESERVE_AZURE_CREDENTIAL_DO_NOT_REPLACE_FROM_ROOT"
+    },
+    {
+      "rootVariable": "Cors__Origins__0",
+      "canonicalKey": "Cors:Origins:0",
+      "azureEnvironmentVariable": "Cors__Origins__0",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Program.cs:249"
+      ],
+      "requiredCondition": "Optional; defaults/host control",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PROPOSE_ONLY_NO_RUNTIME_WRITE"
+    },
+    {
+      "rootVariable": "GitHub__Scopes__0",
+      "canonicalKey": "GitHub:Scopes:0",
+      "azureEnvironmentVariable": "GitHub__Scopes__0",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:14"
+      ],
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": true,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "GitHub__Scopes__1",
+      "canonicalKey": "GitHub:Scopes:1",
+      "azureEnvironmentVariable": "GitHub__Scopes__1",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:14"
+      ],
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "Cloudinary__ApiKey",
+      "canonicalKey": "Cloudinary:ApiKey",
+      "azureEnvironmentVariable": "Cloudinary__ApiKey",
+      "aliasRenameRequired": false,
+      "sensitivity": "SECRET",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/CloudinaryImageStorage.cs:41"
+      ],
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": true,
+      "stagedValueMatchesRoot": true,
+      "stagedSecretName": "uninet-cloudinary-apikey-20261127p1",
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PERSISTED_UNBOUND_NO_REPLAY"
+    },
+    {
+      "rootVariable": "Cloudinary__ApiSecret",
+      "canonicalKey": "Cloudinary:ApiSecret",
+      "azureEnvironmentVariable": "Cloudinary__ApiSecret",
+      "aliasRenameRequired": false,
+      "sensitivity": "SECRET",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/CloudinaryImageStorage.cs:41"
+      ],
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": true,
+      "stagedValueMatchesRoot": true,
+      "stagedSecretName": "uninet-cloudinary-apisecret-20261127p1",
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PERSISTED_UNBOUND_NO_REPLAY"
+    },
+    {
+      "rootVariable": "Cloudinary__CloudName",
+      "canonicalKey": "Cloudinary:CloudName",
+      "azureEnvironmentVariable": "Cloudinary__CloudName",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.Application/Services/UploadedDocumentContentReader.cs:49",
+        "UniNet.API/Services/CloudinaryImageStorage.cs:41"
+      ],
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": true,
+      "stagedValueMatchesRoot": true,
+      "stagedSecretName": "uninet-cloudinary-cloudname-20261127p1",
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PERSISTED_UNBOUND_NO_REPLAY"
+    },
+    {
+      "rootVariable": "PAYOS_CLIENT_ID",
+      "canonicalKey": "PayOS:ClientId",
+      "azureEnvironmentVariable": "PayOS__ClientId",
+      "aliasRenameRequired": true,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.Application/Services/PayOSPaymentProvider.cs:26"
+      ],
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "ALIAS_MAPPING_CONFIRMED_PROVIDER_AND_REDIRECT_GATES_REMAIN"
+    },
+    {
+      "rootVariable": "PAYOS_CHECKSUM_KEY",
+      "canonicalKey": "PayOS:ChecksumKey",
+      "azureEnvironmentVariable": "PayOS__ChecksumKey",
+      "aliasRenameRequired": true,
+      "sensitivity": "SECRET",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.Application/Services/PayOSPaymentProvider.cs:21"
+      ],
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "ALIAS_MAPPING_CONFIRMED_PROVIDER_AND_REDIRECT_GATES_REMAIN"
+    },
+    {
+      "rootVariable": "PAYOS_API_KEY",
+      "canonicalKey": "PayOS:ApiKey",
+      "azureEnvironmentVariable": "PayOS__ApiKey",
+      "aliasRenameRequired": true,
+      "sensitivity": "SECRET",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.Application/Services/PayOSPaymentProvider.cs:27"
+      ],
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "ALIAS_MAPPING_CONFIRMED_PROVIDER_AND_REDIRECT_GATES_REMAIN"
+    },
+    {
+      "rootVariable": "Payments__ReturnUrl",
+      "canonicalKey": "Payments:ReturnUrl",
+      "azureEnvironmentVariable": "Payments__ReturnUrl",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.Application/Services/PaymentOptions.cs:7"
+      ],
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "productionSuitability": "EXPLICIT_RETURN_CANCEL_FLOW_DECISION_REQUIRED",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "ALIAS_MAPPING_CONFIRMED_PROVIDER_AND_REDIRECT_GATES_REMAIN"
+    },
+    {
+      "rootVariable": "Payments__CancelUrl",
+      "canonicalKey": "Payments:CancelUrl",
+      "azureEnvironmentVariable": "Payments__CancelUrl",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.Application/Services/PaymentOptions.cs:8"
+      ],
+      "requiredCondition": "Conditional: corresponding feature request; aliases where noted",
+      "productionSuitability": "EXPLICIT_RETURN_CANCEL_FLOW_DECISION_REQUIRED",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "ALIAS_MAPPING_CONFIRMED_PROVIDER_AND_REDIRECT_GATES_REMAIN"
+    },
+    {
+      "rootVariable": "AssessorOnboarding__Enabled",
+      "canonicalKey": "AssessorOnboarding:Enabled",
+      "azureEnvironmentVariable": "AssessorOnboarding__Enabled",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Program.cs:114",
+        "UniNet.API/Program.cs:123",
+        "UniNet.Application/Services/AssessorContractContracts.cs:11"
+      ],
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": true,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "Gemini__ApiKey",
+      "canonicalKey": "Gemini:ApiKey",
+      "azureEnvironmentVariable": "Gemini__ApiKey",
+      "aliasRenameRequired": false,
+      "sensitivity": "SECRET",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/GeminiPortraitProcessor.cs:15",
+        "UniNet.Application/Services/GeminiModerationService.cs:28",
+        "UniNet.Application/Services/GeminiModerationService.cs:130",
+        "UniNet.Application/Services/GeminiProjectInformationExtractor.cs:17"
+      ],
+      "requiredCondition": "Conditional: AI requests; model optional",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "STAGING_BLOCKED_BY_PRIOR_CONTROLLER_RECONCILIATION"
+    },
+    {
+      "rootVariable": "Gemini__PortraitModel",
+      "canonicalKey": "Gemini:PortraitModel",
+      "azureEnvironmentVariable": "Gemini__PortraitModel",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/GeminiPortraitProcessor.cs:24"
+      ],
+      "requiredCondition": "Conditional: AI requests; model optional",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "STAGING_BLOCKED_BY_PRIOR_CONTROLLER_RECONCILIATION"
+    },
+    {
+      "rootVariable": "VerificationWorker__Enabled",
+      "canonicalKey": "VerificationWorker:Enabled",
+      "azureEnvironmentVariable": "VerificationWorker__Enabled",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/VerificationBackgroundWorker.cs:15"
+      ],
+      "requiredCondition": "Optional; defaults/host control",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": true,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PRESERVE_AZURE_OFF_NO_FEATURE_ACTIVATION"
+    },
+    {
+      "rootVariable": "GitHub__ClientId",
+      "canonicalKey": "GitHub:ClientId",
+      "azureEnvironmentVariable": "GitHub__ClientId",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:22",
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:7"
+      ],
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "GitHub__ClientSecret",
+      "canonicalKey": "GitHub:ClientSecret",
+      "azureEnvironmentVariable": "GitHub__ClientSecret",
+      "aliasRenameRequired": false,
+      "sensitivity": "SECRET",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:23",
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:8"
+      ],
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "GitHub__CallbackUrl",
+      "canonicalKey": "GitHub:CallbackUrl",
+      "azureEnvironmentVariable": "GitHub__CallbackUrl",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:22",
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:9"
+      ],
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "productionSuitability": "REVIEW_ROOT_URL_KEEP_EXISTING_AZURE_CALLBACK_NO_AUTOMATIC_COPY",
+      "azureEnvBound": true,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "GitHub__ReturnTargets__web",
+      "canonicalKey": "GitHub:ReturnTargets:web",
+      "azureEnvironmentVariable": "GitHub__ReturnTargets__web",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:16"
+      ],
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "productionSuitability": "REVIEW_ROOT_URL_KEEP_EXISTING_AZURE_CALLBACK_NO_AUTOMATIC_COPY",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "GitHub__KeyRingPath",
+      "canonicalKey": "GitHub:KeyRingPath",
+      "azureEnvironmentVariable": "GitHub__KeyRingPath",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:24",
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:25",
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:26",
+        "UniNet.Application/Services/GitHubIntegrationOptions.cs:10",
+        "UniNet.API/Program.cs:25"
+      ],
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "productionSuitability": "WINDOWS_PATH_NOT_DEPLOYABLE_AS_LINUX_PATH",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "GitHub__KeyRingCertificatePath",
+      "canonicalKey": "GitHub:KeyRingCertificatePath",
+      "azureEnvironmentVariable": "GitHub__KeyRingCertificatePath",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Program.cs:34",
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:27",
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:43"
+      ],
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "productionSuitability": "WINDOWS_PATH_NOT_DEPLOYABLE_AS_LINUX_PATH",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "GitHub__KeyRingCertificatePassword",
+      "canonicalKey": "GitHub:KeyRingCertificatePassword",
+      "azureEnvironmentVariable": "GitHub__KeyRingCertificatePassword",
+      "aliasRenameRequired": false,
+      "sensitivity": "SECRET",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:43"
+      ],
+      "requiredCondition": "Conditional: OAuth; crypto paths affect startup if set",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "GitHubApp__AppId",
+      "canonicalKey": "GitHubApp:AppId",
+      "azureEnvironmentVariable": "GitHubApp__AppId",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.Application/Services/GitHubAppOptions.cs:8"
+      ],
+      "requiredCondition": "Conditional: App ON; PEM/path alternatives",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "GitHubApp__ClientId",
+      "canonicalKey": "GitHubApp:ClientId",
+      "azureEnvironmentVariable": "GitHubApp__ClientId",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.Application/Services/GitHubAppOptions.cs:7"
+      ],
+      "requiredCondition": "Conditional: App ON; PEM/path alternatives",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "GitHubApp__ClientSecret",
+      "canonicalKey": "GitHubApp:ClientSecret",
+      "azureEnvironmentVariable": "GitHubApp__ClientSecret",
+      "aliasRenameRequired": false,
+      "sensitivity": "SECRET",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.Application/Services/GitHubAppOptions.cs:9"
+      ],
+      "requiredCondition": "Conditional: App ON; PEM/path alternatives",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "GitHubApp__CallbackUrl",
+      "canonicalKey": "GitHubApp:CallbackUrl",
+      "azureEnvironmentVariable": "GitHubApp__CallbackUrl",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.Application/Services/GitHubAppOptions.cs:10"
+      ],
+      "requiredCondition": "Conditional: App ON; PEM/path alternatives",
+      "productionSuitability": "REVIEW_ROOT_URL_KEEP_EXISTING_AZURE_CALLBACK_NO_AUTOMATIC_COPY",
+      "azureEnvBound": true,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "GitHubApp__PrivateKeyPath",
+      "canonicalKey": "GitHubApp:PrivateKeyPath",
+      "azureEnvironmentVariable": "GitHubApp__PrivateKeyPath",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/GitHubPrivateKeyConfiguration.cs:12"
+      ],
+      "requiredCondition": "Conditional: App ON; PEM/path alternatives",
+      "productionSuitability": "WINDOWS_PATH_NOT_DEPLOYABLE_AS_LINUX_PATH",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "GitHubApp__WebhookSecret",
+      "canonicalKey": "GitHubApp:WebhookSecret",
+      "azureEnvironmentVariable": "GitHubApp__WebhookSecret",
+      "aliasRenameRequired": false,
+      "sensitivity": "SECRET",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.Application/Services/GitHubAppOptions.cs:14"
+      ],
+      "requiredCondition": "Conditional: App ON; PEM/path alternatives",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "GitHubApp__ReturnTargets__web",
+      "canonicalKey": "GitHubApp:ReturnTargets:web",
+      "azureEnvironmentVariable": "GitHubApp__ReturnTargets__web",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.Application/Services/GitHubAppOptions.cs:12"
+      ],
+      "requiredCondition": "Conditional: App ON; PEM/path alternatives",
+      "productionSuitability": "REVIEW_ROOT_URL_KEEP_EXISTING_AZURE_CALLBACK_NO_AUTOMATIC_COPY",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "GitHubApp__Enabled",
+      "canonicalKey": "GitHubApp:Enabled",
+      "azureEnvironmentVariable": "GitHubApp__Enabled",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Program.cs:480",
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:16",
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:57",
+        "UniNet.API/Services/GitHubSharedQueueHealthCheck.cs:14",
+        "UniNet.API/Services/GitHubWorkerProgress.cs:31",
+        "UniNet.Application/Services/GitHubAppOptions.cs:6"
+      ],
+      "requiredCondition": "Optional; defaults/host control",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": true,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "GitHubApp__ValidateDeployment",
+      "canonicalKey": "GitHubApp:ValidateDeployment",
+      "azureEnvironmentVariable": "GitHubApp__ValidateDeployment",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:16"
+      ],
+      "requiredCondition": "Optional; defaults/host control",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": true,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "GitHubSync__Enabled",
+      "canonicalKey": "GitHubSync:Enabled",
+      "azureEnvironmentVariable": "GitHubSync__Enabled",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/GitHubDeploymentReadiness.cs:57",
+        "UniNet.API/Services/GitHubWorkerProgress.cs:31",
+        "UniNet.Application/Services/GitSyncOptions.cs:7"
+      ],
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": true,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PRESERVE_AZURE_OFF_NO_FEATURE_ACTIVATION"
+    },
+    {
+      "rootVariable": "GitHubSync__ManualEnqueueEnabled",
+      "canonicalKey": "GitHubSync:ManualEnqueueEnabled",
+      "azureEnvironmentVariable": "GitHubSync__ManualEnqueueEnabled",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.Application/Services/GitSyncOptions.cs:10"
+      ],
+      "requiredCondition": "Conditional: sync/webhook; defaults apply",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": true,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PRESERVE_AZURE_OFF_NO_FEATURE_ACTIVATION"
+    },
+    {
+      "rootVariable": "GitHubSync__ScopedManual__Enabled",
+      "canonicalKey": "GitHubSync:ScopedManual:Enabled",
+      "azureEnvironmentVariable": "GitHubSync__ScopedManual__Enabled",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/RuntimeWorkerRegistration.cs:24",
+        "UniNet.Application/Services/GitSyncOptions.cs:29"
+      ],
+      "requiredCondition": "Conditional: scoped consumer; JobId may be null",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": true,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PRESERVE_AZURE_OFF_NO_FEATURE_ACTIVATION"
+    },
+    {
+      "rootVariable": "AssessorOnboarding__Brevo__ApiKey",
+      "canonicalKey": "AssessorOnboarding:Brevo:ApiKey",
+      "azureEnvironmentVariable": "AssessorOnboarding__Brevo__ApiKey",
+      "aliasRenameRequired": false,
+      "sensitivity": "SECRET",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/AssessorBrevoSender.cs:10"
+      ],
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "AssessorOnboarding__Brevo__From",
+      "canonicalKey": "AssessorOnboarding:Brevo:From",
+      "azureEnvironmentVariable": "AssessorOnboarding__Brevo__From",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/AssessorBrevoSender.cs:11"
+      ],
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "AssessorOnboarding__MailProvider",
+      "canonicalKey": "AssessorOnboarding:MailProvider",
+      "azureEnvironmentVariable": "AssessorOnboarding__MailProvider",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Program.cs:72"
+      ],
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "AssessorOnboarding__PublicBaseUrl",
+      "canonicalKey": "AssessorOnboarding:PublicBaseUrl",
+      "azureEnvironmentVariable": "AssessorOnboarding__PublicBaseUrl",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.Application/Services/AssessorContractContracts.cs:12"
+      ],
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "AssessorOnboarding__Smtp__From",
+      "canonicalKey": "AssessorOnboarding:Smtp:From",
+      "azureEnvironmentVariable": "AssessorOnboarding__Smtp__From",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/AssessorContractWorker.cs:14"
+      ],
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "AssessorOnboarding__Smtp__Host",
+      "canonicalKey": "AssessorOnboarding:Smtp:Host",
+      "azureEnvironmentVariable": "AssessorOnboarding__Smtp__Host",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/AssessorContractWorker.cs:12"
+      ],
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "AssessorOnboarding__Smtp__Password",
+      "canonicalKey": "AssessorOnboarding:Smtp:Password",
+      "azureEnvironmentVariable": "AssessorOnboarding__Smtp__Password",
+      "aliasRenameRequired": false,
+      "sensitivity": "SECRET",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/AssessorContractWorker.cs:16"
+      ],
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "AssessorOnboarding__Smtp__PickupDirectory",
+      "canonicalKey": "AssessorOnboarding:Smtp:PickupDirectory",
+      "azureEnvironmentVariable": "AssessorOnboarding__Smtp__PickupDirectory",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_MISSING",
+      "source": [
+        "UniNet.API/Services/AssessorContractWorker.cs:17"
+      ],
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "AssessorOnboarding__Smtp__Port",
+      "canonicalKey": "AssessorOnboarding:Smtp:Port",
+      "azureEnvironmentVariable": "AssessorOnboarding__Smtp__Port",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/AssessorContractWorker.cs:13"
+      ],
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    },
+    {
+      "rootVariable": "AssessorOnboarding__Smtp__Username",
+      "canonicalKey": "AssessorOnboarding:Smtp:Username",
+      "azureEnvironmentVariable": "AssessorOnboarding__Smtp__Username",
+      "aliasRenameRequired": false,
+      "sensitivity": "NON_SECRET_OR_CREDENTIAL_METADATA",
+      "rootStatus": "ROOT_ENV_PRESENT",
+      "source": [
+        "UniNet.API/Services/AssessorContractWorker.cs:15"
+      ],
+      "requiredCondition": "Conditional: onboarding ON/mail provider; defaults apply",
+      "productionSuitability": "CONDITIONAL_NOT_ESTABLISHED_BY_PRESENCE",
+      "azureEnvBound": false,
+      "azureSecretStaged": false,
+      "stagedValueMatchesRoot": false,
+      "stagedSecretName": null,
+      "runtimeBindingMatchesRoot": "NOT_COMPARED_FOR_SECRET_OR_PROTECTED_SETTINGS",
+      "decision": "PREPARE_ONLY_DEPENDENCIES_AND_ROOT_VALUE_REVIEW"
+    }
+  ],
+  "missingInputs": [
+    {
+      "group": "LiveKit",
+      "canonicalKey": "LiveKit:Url",
+      "rootStatus": "ROOT_ENV_MISSING",
+      "status": "BLOCKED_MISSING_ROOT_ENV_CREDENTIAL",
+      "alternativeFamily": false
+    },
+    {
+      "group": "LiveKit",
+      "canonicalKey": "LiveKit:ApiKey",
+      "rootStatus": "ROOT_ENV_MISSING",
+      "status": "BLOCKED_MISSING_ROOT_ENV_CREDENTIAL",
+      "alternativeFamily": false
+    },
+    {
+      "group": "LiveKit",
+      "canonicalKey": "LiveKit:ApiSecret",
+      "rootStatus": "ROOT_ENV_MISSING",
+      "status": "BLOCKED_MISSING_ROOT_ENV_CREDENTIAL",
+      "alternativeFamily": false
+    },
+    {
+      "group": "Firebase",
+      "canonicalKey": "Firebase:ServiceAccountJson",
+      "rootStatus": "ROOT_ENV_MISSING",
+      "status": "BLOCKED_MISSING_ROOT_ENV_CREDENTIAL",
+      "alternativeFamily": true
+    },
+    {
+      "group": "Firebase",
+      "canonicalKey": "Firebase:ServiceAccountPath",
+      "rootStatus": "ROOT_ENV_MISSING",
+      "status": "BLOCKED_MISSING_ROOT_ENV_CREDENTIAL",
+      "alternativeFamily": true
+    },
+    {
+      "group": "Google",
+      "canonicalKey": "Google:ClientIds:0",
+      "rootStatus": "ROOT_ENV_MISSING",
+      "status": "BLOCKED_MISSING_ROOT_ENV_CREDENTIAL",
+      "alternativeFamily": false
+    },
+    {
+      "group": "Assessor",
+      "canonicalKey": "AssessorOnboarding:CompanyName",
+      "rootStatus": "ROOT_ENV_MISSING",
+      "status": "BLOCKED_MISSING_ROOT_ENV_BUSINESS_OR_STORAGE_CONFIGURATION",
+      "alternativeFamily": false
+    },
+    {
+      "group": "Assessor",
+      "canonicalKey": "AssessorOnboarding:CompanyAddress",
+      "rootStatus": "ROOT_ENV_MISSING",
+      "status": "BLOCKED_MISSING_ROOT_ENV_BUSINESS_OR_STORAGE_CONFIGURATION",
+      "alternativeFamily": false
+    },
+    {
+      "group": "Assessor",
+      "canonicalKey": "AssessorOnboarding:CompanyTaxCode",
+      "rootStatus": "ROOT_ENV_MISSING",
+      "status": "BLOCKED_MISSING_ROOT_ENV_BUSINESS_OR_STORAGE_CONFIGURATION",
+      "alternativeFamily": false
+    },
+    {
+      "group": "Assessor",
+      "canonicalKey": "AssessorOnboarding:RepresentativeName",
+      "rootStatus": "ROOT_ENV_MISSING",
+      "status": "BLOCKED_MISSING_ROOT_ENV_BUSINESS_OR_STORAGE_CONFIGURATION",
+      "alternativeFamily": false
+    },
+    {
+      "group": "Assessor",
+      "canonicalKey": "AssessorOnboarding:RepresentativePosition",
+      "rootStatus": "ROOT_ENV_MISSING",
+      "status": "BLOCKED_MISSING_ROOT_ENV_BUSINESS_OR_STORAGE_CONFIGURATION",
+      "alternativeFamily": false
+    },
+    {
+      "group": "Assessor",
+      "canonicalKey": "AssessorOnboarding:CompanyEmail",
+      "rootStatus": "ROOT_ENV_MISSING",
+      "status": "BLOCKED_MISSING_ROOT_ENV_BUSINESS_OR_STORAGE_CONFIGURATION",
+      "alternativeFamily": false
+    },
+    {
+      "group": "Assessor",
+      "canonicalKey": "AssessorOnboarding:CompanyPhone",
+      "rootStatus": "ROOT_ENV_MISSING",
+      "status": "BLOCKED_MISSING_ROOT_ENV_BUSINESS_OR_STORAGE_CONFIGURATION",
+      "alternativeFamily": false
+    },
+    {
+      "group": "Assessor",
+      "canonicalKey": "AssessorOnboarding:StoragePath",
+      "rootStatus": "ROOT_ENV_MISSING",
+      "status": "BLOCKED_MISSING_ROOT_ENV_BUSINESS_OR_STORAGE_CONFIGURATION",
+      "alternativeFamily": false
+    },
+    {
+      "group": "Assessor",
+      "canonicalKey": "AssessorOnboarding:FontPath",
+      "rootStatus": "ROOT_ENV_MISSING",
+      "status": "BLOCKED_MISSING_ROOT_ENV_BUSINESS_OR_STORAGE_CONFIGURATION",
+      "alternativeFamily": false
+    }
+  ]
+}

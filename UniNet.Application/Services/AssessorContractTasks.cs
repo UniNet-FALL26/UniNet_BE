@@ -15,8 +15,10 @@ public sealed class AssessorContractTasks(
     public async Task GenerateNext(CancellationToken ct)
     {
         if (!options.Value.Enabled) return;
+        var cutoff = options.Value.ProcessingCutoff();
         var now = clock.GetUtcNow();
         var row = await db.AssessorOnboardings.Where(x => x.Status == AssessorOnboardingStatus.ProfileSubmitted &&
+                (!cutoff.HasValue || x.CreatedAt >= cutoff.Value) &&
                 (x.GenerationRetryAt == null || x.GenerationRetryAt <= now))
             .OrderBy(x => x.SubmittedAt).FirstOrDefaultAsync(ct);
         if (row is null) return;
@@ -51,9 +53,12 @@ public sealed class AssessorContractTasks(
     public async Task SendNext(CancellationToken ct)
     {
         if (!options.Value.Enabled) return;
+        var cutoff = options.Value.ProcessingCutoff();
         var now = clock.GetUtcNow();
         var id = await db.AssessorOnboardingEmails
             .Where(x => x.SentAt == null && x.CancelledAt == null && x.PayloadCiphertext != null &&
+                (!cutoff.HasValue || (x.CreatedAt >= cutoff.Value && db.AssessorOnboardings.Any(row =>
+                    row.Id == x.OnboardingId && row.CreatedAt >= cutoff.Value))) &&
                 x.NextAttemptAt <= now && (x.LeaseUntil == null || x.LeaseUntil <= now))
             .OrderBy(x => x.NextAttemptAt).Select(x => (Guid?)x.Id).FirstOrDefaultAsync(ct);
         if (id is null) return;

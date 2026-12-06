@@ -1,0 +1,16 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "resources": [
+    {
+      "type": "Microsoft.Storage/storageAccounts/fileServices/shares",
+      "apiVersion": "2023-05-01",
+      "name": "stuninetdp395259d2/default/github-keyring",
+      "properties": {
+        "enabledProtocols": "SMB",
+        "accessTier": "Hot",
+        "shareQuota": 1
+      }
+    }
+  ]
+}

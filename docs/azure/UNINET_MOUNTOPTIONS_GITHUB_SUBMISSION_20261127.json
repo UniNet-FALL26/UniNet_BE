@@ -1,0 +1,38 @@
+{
+  "status": "SUBMITTED_BY_USER_VERIFIED",
+  "repository": "microsoft/azure-container-apps",
+  "title": "Does Azure Container Apps Jobs support Azure Files SMB mountOptions on Consumption-only environments with API2024-03-01?",
+  "bodyFile": "UNINET_MOUNTOPTIONS_GITHUB_ISSUE_BODY_20261127.md",
+  "bodySha256": "64cda0f8a89693511e2da5061ea6911955a649eba5913368c6c70e20699dc707",
+  "sourcePublicDraft": "UNINET_MOUNTOPTIONS_PUBLIC_INQUIRY_20261127.md",
+  "privateInquiryReadForPayload": false,
+  "classification": "documentation issue or request",
+  "issueUrl": "https://github.com/microsoft/azure-container-apps/issues/1906",
+  "submitted": true,
+  "labels": [],
+  "attachments": [],
+  "githubCli": "NOT_FOUND_IN_PATH_OR_COMMON_LOCATIONS",
+  "browserAuthentication": "SIGNED_IN_ISSUE_FORM_ACCESS_VERIFIED",
+  "repositoryIssuesEnabled": true,
+  "duplicateSearch": {
+    "exactErrorMatches": 0,
+    "mountOptionsMatches": 7,
+    "smbJobsMatches": 5,
+    "relatedIssues": [
+      520,
+      765,
+      1135,
+      1667,
+      1782,
+      1121,
+      898,
+      1062
+    ],
+    "exactDuplicateFound": false
+  },
+  "issueNumber": 1906,
+  "createdAt": "2026-11-27T07:33:35Z",
+  "author": "trangtanduoc",
+  "submittedBy": "USER_CLICKED_CREATE",
+  "publishedBodyMatchesApprovedPreview": true
+}
