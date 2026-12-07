@@ -36,7 +36,7 @@ public sealed partial class ProjectVerificationTests
             Assert.Equal(1, slot.RemainingCapacity);
         }
 
-        var first = available.Slots.First();
+        var first = available.Slots.First(slot => TimeZoneInfo.ConvertTime(slot.StartAt, zone).Minute == 30);
         var reserved = await f.Service.ScheduleMeetingAsync(id, f.Owner.Id, new(first.StartAt, first.EndAt));
         Assert.Equal(VerificationBookingStatus.Held, reserved.Verification.BookingStatus);
         Assert.Equal(first.StartAt, reserved.Verification.ScheduledStartAt);
