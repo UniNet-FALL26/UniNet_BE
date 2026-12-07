@@ -11,6 +11,7 @@ public sealed class ProjectVerificationPolicy
     public TimeOnly? WorkdayStart { get; set; }
     public TimeOnly? WorkdayEnd { get; set; }
     public int SlotMinutes { get; set; }
+    public int? SlotStepMinutes { get; set; }
     public int Capacity { get; set; }
     public int? MinimumNoticeMinutes { get; set; }
     public int MaxAdvanceDays { get; set; }
@@ -34,6 +35,7 @@ public sealed class ProjectVerificationPolicy
         if (string.IsNullOrWhiteSpace(TimeZoneId) || WorkingDays.Length == 0 ||
             WorkingDays.Any(d => !Enum.IsDefined(d)) || !WorkdayStart.HasValue || !WorkdayEnd.HasValue ||
             WorkdayEnd <= WorkdayStart || SlotMinutes is < 1 or > 480 || Capacity is < 1 or > 100 ||
+            SlotStepMinutes is < 1 or > 480 ||
             !MinimumNoticeMinutes.HasValue || MinimumNoticeMinutes is < 0 or > 525600 || MaxAdvanceDays is < 1 or > 365 ||
             (WorkdayEnd.Value.ToTimeSpan() - WorkdayStart.Value.ToTimeSpan()).TotalMinutes < SlotMinutes)
             throw MissingPolicy();
@@ -43,24 +45,32 @@ public sealed class ProjectVerificationPolicy
     }
 
     private static ProjectVerificationException MissingPolicy() => new("MEETING_POLICY_NOT_CONFIGURED",
-        "Configure the approved meeting timezone, working days/hours, slot duration, capacity, notice and booking horizon.", 503);
+        "Configure the approved meeting timezone, working days/hours, slot duration and step, capacity, notice and booking horizon.", 503);
 
     public IEnumerable<(DateTimeOffset Start, DateTimeOffset End)> GenerateSlots(
-        DateTimeOffset from, DateTimeOffset to, DateTimeOffset now, TimeZoneInfo zone)
+        DateTimeOffset from, DateTimeOffset to, DateTimeOffset now, TimeZoneInfo zone,
+        DateTimeOffset? availableFrom = null, DateTimeOffset? availableTo = null)
     {
         var earliest = now.AddMinutes(MinimumNoticeMinutes!.Value);
         var horizon = now.AddDays(MaxAdvanceDays);
         if (to <= earliest || from > horizon) yield break;
         var scanFrom = from < earliest ? earliest : from;
         var scanTo = to > horizon.AddMinutes(SlotMinutes) ? horizon.AddMinutes(SlotMinutes) : to;
+        if (availableFrom is { } windowStart && windowStart > scanFrom) scanFrom = windowStart;
+        if (availableTo is { } windowEnd && windowEnd < scanTo) scanTo = windowEnd;
+        if (scanTo <= scanFrom) yield break;
         var firstDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(scanFrom, zone).DateTime);
         var lastDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(scanTo, zone).DateTime);
+        var localAvailableFrom = availableFrom.HasValue ? TimeZoneInfo.ConvertTime(availableFrom.Value, zone).DateTime : DateTime.MinValue;
+        var slotStepMinutes = SlotStepMinutes ?? SlotMinutes;
         for (var date = firstDate; date <= lastDate; date = date.AddDays(1))
         {
             if (!WorkingDays.Contains(date.DayOfWeek)) continue;
             var close = date.ToDateTime(WorkdayEnd!.Value);
-            for (var localStart = date.ToDateTime(WorkdayStart!.Value);
-                localStart.AddMinutes(SlotMinutes) <= close; localStart = localStart.AddMinutes(SlotMinutes))
+            var open = date.ToDateTime(WorkdayStart!.Value);
+            // Anchor the grid to availability rather than the requested range or minimum notice.
+            for (var localStart = open > localAvailableFrom ? open : localAvailableFrom;
+                localStart.AddMinutes(SlotMinutes) <= close; localStart = localStart.AddMinutes(slotStepMinutes))
             {
                 var localEnd = localStart.AddMinutes(SlotMinutes);
                 // Ambiguous or nonexistent local times cannot form a uniquely bookable slot.
@@ -69,8 +79,7 @@ public sealed class ProjectVerificationPolicy
                 var start = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localStart, zone));
                 var end = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(localEnd, zone));
                 if (end - start != TimeSpan.FromMinutes(SlotMinutes)) continue;
-                if (start >= from && end <= to && start > now &&
-                    start >= now.AddMinutes(MinimumNoticeMinutes!.Value) && start <= now.AddDays(MaxAdvanceDays))
+                if (start >= scanFrom && end <= scanTo && start > now && start <= horizon)
                     yield return (start, end);
             }
         }

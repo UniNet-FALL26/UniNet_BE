@@ -87,7 +87,7 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
         var zone = policy.RequireMeetingPolicy();
         var now = DateTimeOffset.UtcNow;
         var calendar = await VerificationAvailabilityCalendar.LoadAsync(db, verification, from, to, ct);
-        var slots = policy.GenerateSlots(from, to, now, zone)
+        var slots = calendar.GenerateSlots(policy, from, to, now, zone)
             .Select(s => new VerificationMeetingSlotResponse(s.Start, s.End,
                 calendar.Remaining(verification.Project.CreatorId, s.Start, s.End, policy.Capacity)))
             .Where(s => s.RemainingCapacity > 0).ToList();
@@ -109,7 +109,7 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
         var holdMinutes = policy.RequireReservationMinutes();
         Require(!verification.Transactions.Any(t => t.Status == PaymentStatus.Pending),
             "PAYMENT_PENDING", "Reconcile the existing checkout before changing or renewing a reservation.", 409);
-        Require(policy.GenerateSlots(start, end, now, zone).Any(s => s.Start == start && s.End == end),
+        Require(policy.GenerateSlots(start, end, now, zone, start, end).Any(s => s.Start == start && s.End == end),
             "INVALID_MEETING_SLOT", "The interval does not match an available slot in the meeting policy.");
         var calendar = await VerificationAvailabilityCalendar.LoadAsync(db, verification, start, end, ct);
         Require(calendar.Remaining(verification.Project.CreatorId, start, end, policy.Capacity) > 0,
@@ -118,6 +118,8 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
         if (verification.BookingStatus == VerificationBookingStatus.Held && verification.ReservedUntil > now &&
             verification.ScheduledStartAt == start && verification.ScheduledEndAt == end)
             return ProjectVerificationMapping.ToDetailResponse(verification);
+        Require(calendar.GenerateSlots(policy, start, end, now, zone).Any(s => s.Start == start && s.End == end),
+            "INVALID_MEETING_SLOT", "The interval does not match an offered assessor slot.");
         verification.ReservedVerificatorUserId = calendar.Candidates(start, end).First();
         verification.ReservationId = Guid.NewGuid();
         verification.BookingStatus = VerificationBookingStatus.Held;
