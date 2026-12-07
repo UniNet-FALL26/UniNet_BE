@@ -76,6 +76,13 @@ internal sealed class VerificationAvailabilityCalendar
         return new(windows, busy, bookings, eligible);
     }
 
+    public IEnumerable<(DateTimeOffset Start, DateTimeOffset End)> GenerateSlots(ProjectVerificationPolicy policy,
+        DateTimeOffset from, DateTimeOffset to, DateTimeOffset now, TimeZoneInfo zone) => windows
+        .Where(w => eligible.Contains(w.UserId))
+        .SelectMany(w => policy.GenerateSlots(from, to, now, zone, w.Start, w.End))
+        .Distinct()
+        .OrderBy(slot => slot.Start);
+
     public List<Guid> Candidates(DateTimeOffset start, DateTimeOffset end) => windows
         .Where(w => w.Start <= start && w.End >= end && eligible.Contains(w.UserId))
         .OrderBy(w => w.CreatedAt).ThenBy(w => w.UserId).Select(w => w.UserId).Distinct()

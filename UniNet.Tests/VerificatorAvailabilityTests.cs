@@ -91,6 +91,31 @@ public sealed partial class ProjectVerificationTests
     }
 
     [Fact]
+    public async Task StudentCanReserveAnOffGridSlotAnchoredToAssessorAvailability()
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Configuration["ProjectVerification:SlotStepMinutes"] = "30";
+        var staff = await ClearCalendarAsync(f);
+        var service = new VerificatorAvailabilityService(f.Db);
+        var firstStart = Fixture.Slot().StartAt.AddMinutes(15);
+        var secondStart = firstStart.AddMinutes(30);
+        var end = secondStart.AddHours(1);
+        await service.SaveAsync(staff.Id, null, new(firstStart, end));
+        var first = (await f.CreateVerificationAsync()).Verification.Id;
+        var second = (await f.CreateOtherVerificationAsync()).Verification.Id;
+
+        var available = await f.Service.GetAvailableMeetingSlotsAsync(first, f.Owner.Id, firstStart, end);
+        Assert.Equal(new[] { firstStart, secondStart }, available.Slots.Select(slot => slot.StartAt));
+        var narrowed = await f.Service.GetAvailableMeetingSlotsAsync(first, f.Owner.Id, firstStart.AddMinutes(5), end);
+        Assert.Equal(secondStart, Assert.Single(narrowed.Slots).StartAt);
+
+        var held = await f.Service.ScheduleMeetingAsync(first, f.Owner.Id, new(firstStart, firstStart.AddHours(1)));
+        Assert.Equal(VerificationBookingStatus.Held, held.Verification.BookingStatus);
+        Assert.Empty((await f.Service.GetAvailableMeetingSlotsAsync(second, f.Other.Id, secondStart, end)).Slots);
+        await Error("MEETING_SLOT_UNAVAILABLE", () => f.Service.ScheduleMeetingAsync(second, f.Other.Id, new(secondStart, end)));
+    }
+
+    [Fact]
     public async Task ExpiredHoldDoesNotPreventRemovingAvailability()
     {
         await using var f = await Fixture.CreateAsync();
