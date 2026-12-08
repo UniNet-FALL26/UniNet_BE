@@ -134,12 +134,19 @@ public sealed class AuthService(UniNetDbContext db, IConfiguration configuration
     {
         var email = Email(request.Email);
         if (request.Password.Length > 1024) throw InvalidCredentials();
-        var account = await db.Accounts.Include(x => x.Profile).SingleOrDefaultAsync(x => x.Email == email, ct);
+        var account = await db.Accounts.AsNoTracking().Include(x => x.Profile).SingleOrDefaultAsync(x => x.Email == email, ct);
         if (account?.PasswordHash is null || hasher.VerifyHashedPassword(account, account.PasswordHash, request.Password) == PasswordVerificationResult.Failed) throw InvalidCredentials();
         CheckStatus(account);
-        account.LastLoginAt = DateTimeOffset.UtcNow;
-        account.UpdatedAt = account.LastLoginAt.Value;
-        return await Issue(account, request.DeviceId, request.DeviceName, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var now = DateTimeOffset.UtcNow;
+        // Recheck the credentials under the account write lock before issuing a session.
+        var updated = await db.Accounts.Where(a => a.Id == account.Id && a.PasswordHash == account.PasswordHash &&
+                a.SessionVersion == account.SessionVersion && a.Status == AccountStatus.Active)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.LastLoginAt, now).SetProperty(a => a.UpdatedAt, now), ct);
+        if (updated != 1) throw InvalidCredentials();
+        var response = await Issue(account, request.DeviceId, request.DeviceName, ct);
+        await tx.CommitAsync(ct);
+        return response;
     }
     public async Task<AuthResponse> Google(GoogleLoginRequest request, CancellationToken ct)
     {
@@ -198,10 +205,15 @@ public sealed class AuthService(UniNetDbContext db, IConfiguration configuration
         if (string.IsNullOrWhiteSpace(request.RefreshToken) || request.RefreshToken.Length > 256) throw new AuthException("INVALID_REFRESH_TOKEN", "Invalid refresh token.", 401);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var hash = Hash(request.RefreshToken);
-        var token = await db.RefreshTokens.Include(x => x.Account).ThenInclude(x => x.Profile).SingleOrDefaultAsync(x => x.TokenHash == hash, ct);
+        var token = await db.RefreshTokens.AsNoTracking().Include(x => x.Account).ThenInclude(x => x.Profile).SingleOrDefaultAsync(x => x.TokenHash == hash, ct);
         if (token is null || token.RevokedAt is not null) throw new AuthException("INVALID_REFRESH_TOKEN", "Invalid refresh token.", 401);
         if (token.ExpiresAt <= DateTimeOffset.UtcNow) throw new AuthException("REFRESH_TOKEN_EXPIRED", "Refresh token has expired.", 401);
         CheckStatus(token.Account);
+        // Lock the account before rotating a token, in the same order as session revocation.
+        var accountLocked = await db.Accounts.Where(a => a.Id == token.AccountId &&
+                a.SessionVersion == token.Account.SessionVersion && a.Status == AccountStatus.Active)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.SessionVersion, a => a.SessionVersion), ct);
+        if (accountLocked != 1) throw new AuthException("INVALID_REFRESH_TOKEN", "Invalid refresh token.", 401);
         var revokedAt = DateTimeOffset.UtcNow;
         var revoked = await db.RefreshTokens.Where(x => x.Id == token.Id && x.RevokedAt == null)
             .ExecuteUpdateAsync(x => x.SetProperty(t => t.RevokedAt, revokedAt), ct);
@@ -231,11 +243,16 @@ public sealed class AuthService(UniNetDbContext db, IConfiguration configuration
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var revokedAt = DateTimeOffset.UtcNow;
         await db.Accounts.Where(a => a.Id == accountId).ExecuteUpdateAsync(s => s.SetProperty(a => a.SessionVersion, a => a.SessionVersion + 1).SetProperty(a => a.UpdatedAt, revokedAt), ct);
+        await RevokeSessions(db, accountId, revokedAt, ct);
+        await tx.CommitAsync(ct);
+    }
+
+    internal static async Task RevokeSessions(UniNetDbContext db, Guid accountId, DateTimeOffset revokedAt, CancellationToken ct)
+    {
         await db.RefreshTokens.Where(x => x.AccountId == accountId && x.RevokedAt == null)
             .ExecuteUpdateAsync(x => x.SetProperty(t => t.RevokedAt, revokedAt), ct);
         await db.PushDevices.Where(x => x.AccountId == accountId && x.IsActive).ExecuteUpdateAsync(x => x.SetProperty(d => d.IsActive, false), ct);
         await db.ChatDeviceSessions.Where(x => x.AccountId == accountId).ExecuteDeleteAsync(ct);
-        await tx.CommitAsync(ct);
     }
     public async Task<AccountResponse> Me(Guid accountId, CancellationToken ct)
     {

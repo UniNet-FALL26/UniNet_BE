@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using System.ComponentModel.DataAnnotations;
 using UniNet.Domain;
 
 namespace UniNet.Application;
@@ -10,6 +11,11 @@ public record CreateStaffAccountRequest(string FullName, string Email, string Pa
 public record LoginRequest(string Email, string Password, bool RememberMe = false, string? DeviceId = null, string? DeviceName = null);
 public record GoogleLoginRequest(string IdToken, AccountRole Role = AccountRole.Student, PartnerType? PartnerType = null, string? DeviceId = null, string? DeviceName = null);
 public record RefreshRequest(string RefreshToken);
+public record ForgotPasswordRequest([Required, StringLength(255)] string Email);
+public record ResetPasswordRequest([Required, StringLength(4096)] string Token,
+    [Required, StringLength(1024)] string NewPassword, [Required, StringLength(1024)] string ConfirmPassword);
+public record ChangePasswordRequest([Required, StringLength(1024)] string CurrentPassword,
+    [Required, StringLength(1024)] string NewPassword, [Required, StringLength(1024)] string ConfirmPassword);
 public record StudentProfileRequest(string FullName, string? AvatarUrl, string? CoverUrl, string? Bio, string? UniversityName, string? Major, string? StudentCode, string? Nickname = null);
 public sealed record PartnerIntroductionDetails(string? ImageUrl, string? FoundedOn, string? EmployeeRange, string[]? Branches, string[]? GalleryUrls);
 public record PartnerProfileRequest(string OrganizationName, PartnerType? PartnerType, string? AvatarUrl, string? CoverUrl, string? Bio, string? Industry, string? Website, string? ContactEmail, string? Phone, string? Address, IReadOnlyList<string>? Websites = null, PartnerIntroductionDetails? Introduction = null);
