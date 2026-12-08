@@ -658,10 +658,23 @@ public sealed class AdvertisementService(
     // --- PRIVATE HELPERS ---
     private async Task<string> UploadCampaignImageAsync(Guid campaignId, IFormFile mediaFile, CancellationToken ct)
     {
-        var extension = Path.GetExtension(mediaFile.FileName).ToLowerInvariant().TrimStart('.');
+        var extension = Path.GetExtension(mediaFile.FileName)?.ToLowerInvariant().TrimStart('.');
+
+        // Fallback lấy đuôi file từ ContentType nếu FileName không có đuôi (vd: "blob")
+        if (string.IsNullOrWhiteSpace(extension))
+        {
+            extension = mediaFile.ContentType?.ToLowerInvariant() switch
+            {
+                "image/png" => "png",
+                "image/jpeg" or "image/jpg" => "jpg",
+                "image/webp" => "webp",
+                _ => string.Empty
+            };
+        }
+
         if (extension is not ("png" or "jpg" or "jpeg" or "webp"))
         {
-            throw new AdvertisementException("INVALID_IMAGE_FORMAT", $"Định dạng ảnh .{extension} không hợp lệ.", 400);
+            throw new AdvertisementException("INVALID_IMAGE_FORMAT", "Định dạng tệp chưa được hỗ trợ. Với ảnh, vui lòng chọn JPG, PNG hoặc WebP.", 400);
         }
 
         using var memoryStream = new MemoryStream();

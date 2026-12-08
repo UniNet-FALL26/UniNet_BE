@@ -71,8 +71,8 @@ public sealed class AdvertisementController(IAdvertisementService adService) : C
     // 4. Sửa campaign (Tự động chạy lại AI Review nếu bài viết đang ở trạng thái Rejected)
     [HttpPut("campaigns/{campaignId:guid}"), Authorize(Roles = "Partner")]
     // Lưu ý: Nếu UpdateCampaignRequest của bạn cũng dùng IFormFile để đổi ảnh, hãy đổi [FromBody] thành [FromForm] và thêm [Consumes("multipart/form-data")]
-    public Task<CampaignResponse> UpdateCampaign(Guid campaignId, [FromBody] UpdateCampaignRequest request, CancellationToken ct)
-        => adService.UpdateCampaignAsync(AccountId, campaignId, request, ct);
+    public Task<CampaignResponse> UpdateCampaign(Guid campaignId, [FromForm] UpdateCampaignRequest request, CancellationToken ct)
+    => adService.UpdateCampaignAsync(AccountId, campaignId, request, ct);
 
     [HttpGet("campaigns/my"), Authorize(Roles = "Partner")]
     public Task<CampaignsResponse> GetMyCampaigns([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
