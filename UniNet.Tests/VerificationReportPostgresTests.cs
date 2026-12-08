@@ -35,6 +35,48 @@ public sealed partial class VerificationReservationPostgresTests
     [IsolatedPostgresFact]
     public Task DifferentAssignmentsCannotFinalizeSameCaseTwice() => ConcurrentReportsAsync(true);
 
+    [IsolatedPostgresFact]
+    public async Task ReportDraftPersistsUntilOfficialSubmission()
+    {
+        await using var store = new Store();
+        await store.InitializeAsync();
+        Guid assessorAccountId;
+        var assignmentId = Guid.NewGuid();
+        await using (var db = store.Open())
+        {
+            var assessor = await db.UserProfiles.SingleAsync(p => p.Account.Role == AccountRole.Assessor);
+            assessorAccountId = assessor.AccountId;
+            db.VerificationAssignments.Add(new()
+            {
+                Id = assignmentId, ProjectVerificationId = store.First,
+                AssignedToUserId = assessor.Id, Status = VerificationAssignmentStatus.Assigned
+            });
+            await db.SaveChangesAsync();
+            var service = new ReportService(db);
+            await service.SaveDraftAsync(assessorAccountId, assignmentId, new(Summary: "First draft"));
+            await service.SaveDraftAsync(assessorAccountId, assignmentId, new(Summary: "Updated draft"));
+            Assert.Empty(await db.VerificationReports.ToListAsync());
+            Assert.Empty(await db.ReportAuditLogs.ToListAsync());
+        }
+        await using (var db = store.Open())
+        {
+            var service = new ReportService(db);
+            var draft = await service.GetDraftAsync(assessorAccountId, assignmentId);
+            Assert.Equal("Updated draft", draft.Draft.Summary);
+            var verification = await db.ProjectVerifications.SingleAsync(v => v.Id == store.First);
+            Assert.Equal(ProjectVerificationStatus.Pending, verification.Status);
+            verification.MeetingStartAt = DateTimeOffset.UtcNow.AddHours(-2);
+            verification.MeetingEndAt = DateTimeOffset.UtcNow.AddHours(-1);
+            await db.SaveChangesAsync();
+            await service.SubmitAsync(assessorAccountId, new(assignmentId, "Final report", "Findings",
+                "Recommendations", Assessment: AssessmentTestData.Complete()));
+        }
+        await using var check = store.Open();
+        Assert.Null(await check.VerificationAssignments.Where(a => a.Id == assignmentId)
+            .Select(a => a.ReportDraftJson).SingleAsync());
+        Assert.Equal("Final report", (await check.VerificationReports.SingleAsync()).Summary);
+    }
+
     private static async Task ConcurrentReportsAsync(bool differentAssignments)
     {
         await using var store = new Store(); await store.InitializeAsync();

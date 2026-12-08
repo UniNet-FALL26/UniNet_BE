@@ -15,6 +15,14 @@ public sealed class ReportController(IReportService reports) : ControllerBase
     [HttpGet("api/reports/rubric"), Authorize(Roles = "Assessor,Student,Partner,Admin")]
     public ActionResult<AssessmentRubric> GetRubric() => UniNet.Application.Services.ProjectAssessmentPolicy.Current;
 
+    [HttpPut("api/reports/assignments/{assignmentId:guid}/draft"), Authorize(Roles = "Assessor")]
+    public Task<ReportDraftResponse> SaveDraft(Guid assignmentId, [FromBody] SaveReportDraftRequest request, CancellationToken ct)
+        => reports.SaveDraftAsync(AccountId, assignmentId, request, ct);
+
+    [HttpGet("api/reports/assignments/{assignmentId:guid}/draft"), Authorize(Roles = "Assessor")]
+    public Task<ReportDraftResponse> GetDraft(Guid assignmentId, CancellationToken ct)
+        => reports.GetDraftAsync(AccountId, assignmentId, ct);
+
     [HttpPost("api/reports"), Authorize(Roles = "Assessor")]
     public async Task<ActionResult<ReportResponse>> Submit([FromBody] SubmitReportRequest request, CancellationToken ct)
     {

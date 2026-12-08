@@ -888,6 +888,7 @@ public sealed partial class UniNetDbContext(DbContextOptions<UniNetDbContext> op
             e.HasIndex(x => new { x.AssignedToUserId, x.Status });
             e.Property(x => x.OverdueMarkedAt).HasColumnName("ReminderSentAt");
             e.HasIndex(x => x.ReportDueAt);
+            e.Property(x => x.ReportDraftJson).HasColumnType("jsonb");
             e.HasIndex(x => x.AssignmentDueAt);
         });
         model.Entity<VerificationReport>(e =>

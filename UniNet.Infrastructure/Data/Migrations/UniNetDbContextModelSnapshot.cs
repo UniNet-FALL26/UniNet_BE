@@ -4995,6 +4995,9 @@ namespace UniNet.Infrastructure.Data.Migrations
                     b.Property<string>("ReplacementReason")
                         .HasColumnType("text");
 
+                    b.Property<string>("ReportDraftJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<DateTimeOffset?>("ReportDueAt")
                         .HasColumnType("timestamp with time zone");
 
