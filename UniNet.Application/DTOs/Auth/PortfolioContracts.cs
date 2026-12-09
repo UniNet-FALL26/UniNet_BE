@@ -102,4 +102,5 @@ public sealed record ProfileAppearanceSettings
     public string[] HiddenSections { get; init; } = [];
 }
 
-public sealed record PortfolioProjectVerification(Guid Id, string Status, DateTimeOffset? FinalizedAt);
+public sealed record PortfolioProjectVerification(Guid Id, string Status, DateTimeOffset? FinalizedAt,
+    AssignmentAssigneeResponse? Assessor = null);

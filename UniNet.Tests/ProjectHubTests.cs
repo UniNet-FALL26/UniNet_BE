@@ -1,7 +1,6 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
-using Microsoft.Extensions.Configuration;
 using UniNet.Application;
 using UniNet.Application.DTOs.Projects;
 using UniNet.Application.Services;
@@ -15,51 +14,6 @@ namespace UniNet.Tests;
 
 public sealed class ProjectHubTests
 {
-    [Theory]
-    [InlineData("unsafe", 0.95, ProjectStatus.Rejected)]
-    [InlineData("unsafe", 0.75, ProjectStatus.Pending)]
-    [InlineData("suspicious", 0.95, ProjectStatus.Pending)]
-    [InlineData("safe", 0.95, ProjectStatus.Pending)]
-    [InlineData("error", 0, ProjectStatus.Pending)]
-    public async Task CreationRoutesAiResultsToRejectionOrStaffReview(string result, double confidence, ProjectStatus status)
-    {
-        await using var f = await Fixture.Create();
-        var ai = new HubModerationStub(result, (decimal)confidence);
-        var config = new ConfigurationBuilder().Build();
-        var hub = new ProjectHubService(f.Db, ai, config);
-        var moderation = new ProjectModerationService(ai, f.Db, config);
-        var project = await hub.CreateAsync(f.Owner.Id, new() { Title = "New project", Description = "Test" }, default);
-        Assert.Equal((short)status, project.Status);
-        await Assert.ThrowsAsync<ProjectException>(() => hub.GetAsync(project.Id, f.Other.Id, default));
-        await Assert.ThrowsAsync<ProjectException>(() => hub.UpdateAsync(project.Id, f.Owner.Id, new() { Status = 1 }, default));
-        var queue = await moderation.GetPendingProjectsAsync(1, 10, default, ProjectModerationPurpose.ProjectHubSubmission);
-        Assert.Equal(status == ProjectStatus.Pending ? 1 : 0, queue.TotalItems);
-        Assert.Empty((await moderation.GetPendingProjectsAsync(1, 10, default)).Projects);
-    }
-
-    [Theory]
-    [InlineData(AccountRole.Admin, true, ProjectStatus.Active)]
-    [InlineData(AccountRole.Moderator, false, ProjectStatus.Rejected)]
-    public async Task StaffCanDecidePendingHubProjectOnce(AccountRole role, bool approve, ProjectStatus expected)
-    {
-        await using var f = await Fixture.Create();
-        var staff = new Account { Email = "staff@hub.test", Role = role,
-            Profile = new() { FullName = "Staff", Nickname = "staff" } };
-        f.Db.Accounts.Add(staff);
-        await f.Db.SaveChangesAsync();
-        var project = await f.Service.CreateAsync(f.Owner.Id, new() { Title = "New project", Description = "Test" }, default);
-        var moderation = new ProjectModerationService(new HubModerationStub(), f.Db, new ConfigurationBuilder().Build());
-        const ProjectModerationPurpose purpose = ProjectModerationPurpose.ProjectHubSubmission;
-        Task<ProjectModerationResponse> Decide() => approve
-            ? moderation.ApproveProjectAsync(project.Id, staff.Id, new(), default, purpose)
-            : moderation.RejectProjectAsync(project.Id, staff.Id, new("Banned content"), default, purpose);
-        await Decide();
-        f.Db.ChangeTracker.Clear();
-        Assert.Equal((short)expected, (await f.Service.GetAsync(project.Id, f.Owner.Id, default)).Status);
-        Assert.Empty((await moderation.GetPendingProjectsAsync(1, 10, default, purpose)).Projects);
-        Assert.Equal(409, (await Assert.ThrowsAsync<ProjectException>(Decide)).Status);
-    }
-
     [Theory]
     [InlineData(false, false, ProjectMemberStatus.Left)]
     [InlineData(false, true, ProjectMemberStatus.Kicked)]
@@ -317,15 +271,15 @@ public sealed class ProjectHubTests
     }
 
     [Fact]
-    public async Task NewProjectsStartPendingWithOwnerAndWithoutRecruitment()
+    public async Task NewProjectsStartActiveWithOwnerAndWithoutRecruitment()
     {
         await using var f = await Fixture.Create();
         var result = await f.Service.CreateAsync(f.Owner.Id, new() { Title = "Game 2D", Description = "A real personal game", Technologies = ["Unity", "C#"] }, default);
-        Assert.Equal(0, result.Status);
+        Assert.Equal((short)ProjectStatus.Active, result.Status);
         Assert.Null(result.Recruitment);
         Assert.Equal("Leader", Assert.Single(result.Members).Role);
         Assert.Null(result.ChatRoomId);
-        Assert.Equal(ProjectModerationStatus.ReviewRequired, (await f.Db.ProjectModerations.SingleAsync()).Status);
+        Assert.Empty(await f.Db.ProjectModerations.ToListAsync());
         Assert.Empty(await f.Db.ProjectVerifications.ToListAsync());
         Assert.Empty(await f.Db.ContributionCycles.ToListAsync());
         Assert.Equal(["Unity", "C#"], result.Technologies);
@@ -635,7 +589,7 @@ public sealed class ProjectHubTests
         public Account Owner => owner;
         public Account Other => other;
         public Account Third => third;
-        public ProjectHubService Service { get; } = new(db, new HubModerationStub(), new ConfigurationBuilder().Build());
+        public ProjectHubService Service { get; } = new(db);
         public async Task Befriend(Account other)
         {
             db.Friendships.Add(new() { RequesterAccountId = owner.Id, ReceiverAccountId = other.Id, Status = FriendshipStatus.Accepted });
@@ -643,15 +597,8 @@ public sealed class ProjectHubTests
         }
         public Task<HubProject> Internal() => CreateActive(new() { Title = "Personal", Description = "My project" });
 
-        public async Task<HubProject> CreateActive(CreateHubProjectRequest request)
-        {
-            var draft = await Service.CreateAsync(owner.Id, request, default);
-            var project = await db.Projects.SingleAsync(p => p.Id == draft.Id);
-            project.Status = ProjectStatus.Active;
-            project.Moderations.Single().Status = ProjectModerationStatus.Approved;
-            await db.SaveChangesAsync();
-            return await Service.GetAsync(draft.Id, owner.Id, default);
-        }
+        public Task<HubProject> CreateActive(CreateHubProjectRequest request) =>
+            Service.CreateAsync(owner.Id, request, default);
         public static async Task<Fixture> Create()
         {
             var connection = new SqliteConnection("Data Source=:memory:");

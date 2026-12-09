@@ -50,18 +50,30 @@ public sealed class SpecializationService(UniNetDbContext db)
             !System.Text.RegularExpressions.Regex.IsMatch(code, "^[A-Z0-9_]+$") ||
             string.IsNullOrWhiteSpace(name) || name.Length > 255)
             throw new ProjectException("INVALID_SPECIALIZATION", "Code must be 1–100 letters/digits/underscores; name must be 1–255 characters.", 400);
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var item = id.HasValue
             ? await db.Specializations.SingleOrDefaultAsync(s => s.Id == id, ct)
                 ?? throw new ProjectException("SPECIALIZATION_NOT_FOUND", "Specialization not found.", 404)
             : new Specialization();
         if (await db.Specializations.AnyAsync(s => s.Code == code && s.Id != item.Id, ct))
             throw DuplicateCode();
+        if (id.HasValue && item.IsActive && !request.IsActive &&
+            (await db.AssessorSpecializations.AnyAsync(s => s.SpecializationId == item.Id, ct) ||
+             await db.VerificationAssignments.AnyAsync(a => a.ProjectVerification.Project.SpecializationId == item.Id, ct)))
+            throw new ProjectException("SPECIALIZATION_IN_USE",
+                "This specialization has assessors or assigned project verifications.", 409);
         item.Code = code; item.Name = name; item.IsActive = request.IsActive;
         if (!id.HasValue) db.Specializations.Add(item);
-        try { await db.SaveChangesAsync(ct); }
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+        }
         catch (DbUpdateException ex) when (ex.InnerException is PostgresException
             { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "IX_Specializations_Code" })
         { throw DuplicateCode(); }
+        catch (Exception ex) when (DatabaseWriteConflicts.IsWriteConflict(ex))
+        { throw new ProjectException("SPECIALIZATION_CONFLICT", "Specializations changed concurrently. Reload and retry.", 409); }
         return SpecializationMapping.ToResponse(item)!;
     }
 
@@ -81,11 +93,11 @@ public sealed class SpecializationService(UniNetDbContext db)
             request.SpecializationIds.Any(id => id == Guid.Empty))
             throw new ProjectException("INVALID_SPECIALIZATION", "Provide at most 30 valid specialization IDs.", 400);
         var ids = request.SpecializationIds.Distinct().ToArray();
-        if (await db.Specializations.CountAsync(s => ids.Contains(s.Id) && s.IsActive, ct) != ids.Length)
-            throw new ProjectException("INVALID_SPECIALIZATION", "All specializations must exist and be active.", 400);
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         try
         {
+            if (await db.Specializations.CountAsync(s => ids.Contains(s.Id) && s.IsActive, ct) != ids.Length)
+                throw new ProjectException("INVALID_SPECIALIZATION", "All specializations must exist and be active.", 400);
             var current = await db.AssessorSpecializations.Where(s => s.AssessorUserId == userId).ToListAsync(ct);
             db.AssessorSpecializations.RemoveRange(current.Where(s => !ids.Contains(s.SpecializationId)));
             foreach (var id in ids.Where(id => current.All(s => s.SpecializationId != id)))

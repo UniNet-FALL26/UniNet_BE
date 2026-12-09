@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using UniNet.Application;
@@ -11,6 +12,58 @@ namespace UniNet.Tests;
 
 public sealed class AuthTests
 {
+    [Fact]
+    public async Task ResetLinkIsSingleUseAndResetRevokesExistingSessions()
+    {
+        var (connection, db, auth, _) = await Setup();
+        await using (connection)
+        await using (db)
+        {
+            const string email = "reset@auth.test";
+            var account = await auth.RegisterStudent(new("Student", email, "Password123", "Password123", null, null), default);
+            var passwords = new PasswordService(db, new EphemeralDataProtectionProvider());
+            Assert.Null(await passwords.CreateResetToken("unknown@auth.test", default));
+            var link = await passwords.CreateResetToken(" RESET@auth.test ", default);
+            Assert.NotNull(link);
+            var request = new ResetPasswordRequest(link.Value.Token, "NewPassword456", "NewPassword456");
+
+            await passwords.Reset(request, default);
+
+            var replay = await Assert.ThrowsAsync<AuthException>(() => passwords.Reset(request, default));
+            Assert.Equal("INVALID_PASSWORD_RESET_TOKEN", replay.Code);
+            db.ChangeTracker.Clear();
+            await Assert.ThrowsAsync<AuthException>(() => auth.Refresh(new(account.RefreshToken), default));
+            await Assert.ThrowsAsync<AuthException>(() => auth.Login(new(email, "Password123"), default));
+            Assert.Equal(account.Account.Id, (await auth.Login(new(email, "NewPassword456"), default)).Account.Id);
+        }
+    }
+
+    [Fact]
+    public async Task ChangePasswordRequiresCurrentPasswordAndInvalidatesOutstandingResetLink()
+    {
+        var (connection, db, auth, _) = await Setup();
+        await using (connection)
+        await using (db)
+        {
+            const string email = "change@auth.test";
+            var account = await auth.RegisterStudent(new("Student", email, "Password123", "Password123", null, null), default);
+            var passwords = new PasswordService(db, new EphemeralDataProtectionProvider());
+            var link = await passwords.CreateResetToken(email, default);
+            Assert.NotNull(link);
+            var request = new ChangePasswordRequest("WrongPassword1", "NewPassword456", "NewPassword456");
+
+            var error = await Assert.ThrowsAsync<AuthException>(() => passwords.Change(account.Account.Id, request, default));
+            Assert.Equal("INVALID_CURRENT_PASSWORD", error.Code);
+            await passwords.Change(account.Account.Id, request with { CurrentPassword = "Password123" }, default);
+
+            await Assert.ThrowsAsync<AuthException>(() => passwords.Reset(
+                new(link.Value.Token, "OtherPassword789", "OtherPassword789"), default));
+            Assert.False(await AccountSessions.IsValidAsync(db, account.Account.Id, 0, default));
+            db.ChangeTracker.Clear();
+            Assert.Equal(account.Account.Id, (await auth.Login(new(email, "NewPassword456"), default)).Account.Id);
+        }
+    }
+
     [Theory]
     [InlineData(AccountRole.Partner)]
     [InlineData(AccountRole.Assessor)]

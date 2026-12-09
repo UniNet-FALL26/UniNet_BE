@@ -12,22 +12,33 @@ namespace UniNet.Application.Services;
 
 public sealed class ReportService(UniNetDbContext db) : IReportService
 {
+    public Task<ReportDraftResponse> SaveDraftAsync(Guid accountId, Guid assignmentId, SaveReportDraftRequest request,
+        CancellationToken ct = default) => MutateAsync(async () =>
+    {
+        var assignment = await GetEditableAssignmentAsync(accountId, assignmentId, ct);
+        Require(request.Assessment is null || request.Assessment.Value.ValueKind == JsonValueKind.Object,
+            "INVALID_DRAFT_ASSESSMENT", "Draft assessment must be a JSON object.");
+        var draft = new ReportDraftResponse(assignmentId, request, DateTimeOffset.UtcNow);
+        var json = JsonSerializer.Serialize(draft);
+        Require(json.Length <= 256_000, "REPORT_DRAFT_TOO_LARGE", "Report draft exceeds the size limit.", 413);
+        assignment.ReportDraftJson = json;
+        return draft;
+    }, ct);
+
+    public async Task<ReportDraftResponse> GetDraftAsync(Guid accountId, Guid assignmentId, CancellationToken ct = default)
+    {
+        var assignment = await GetEditableAssignmentAsync(accountId, assignmentId, ct);
+        var json = assignment.ReportDraftJson
+            ?? throw new ReportException("REPORT_DRAFT_NOT_FOUND", "Report draft not found.", 404);
+        return JsonSerializer.Deserialize<ReportDraftResponse>(json)!;
+    }
+
     public Task<ReportResponse> SubmitAsync(Guid accountId, SubmitReportRequest request,
         CancellationToken ct = default) => MutateAsync(async () =>
     {
         var actor = await ActorAsync(accountId, true, ct);
-        var assignment = await db.VerificationAssignments.Include(a => a.ProjectVerification)
-            .Include(a => a.Report).FirstOrDefaultAsync(a => a.Id == request.AssignmentId &&
-                a.AssignedToUserId == actor.Id, ct)
-            ?? throw new ReportException("ASSIGNMENT_NOT_FOUND", "Assignment not found.", 404);
-        Require(assignment.Report == null, "REPORT_EXISTS", "A submitted report is immutable.", 409);
-        Require(assignment.Status is VerificationAssignmentStatus.Assigned or VerificationAssignmentStatus.Overdue &&
-            assignment.ReplacedAt == null && assignment.ReplacedBy == null &&
-            db.Entry(assignment).Property<Guid?>("ReplacedById").CurrentValue == null,
-            "ASSIGNMENT_LOCKED", "Only active, unreplaced assignments allow report submission.", 409);
+        var assignment = await FindEditableAssignmentAsync(actor.Id, request.AssignmentId, ct);
         var verification = assignment.ProjectVerification;
-        Require(verification.Status == ProjectVerificationStatus.Pending && verification.FinalizedAt == null,
-            "VERIFICATION_LOCKED", "Only pending verifications allow initial report submission.", 409);
         Require(verification.MeetingStartAt.HasValue && verification.MeetingStartAt <= DateTimeOffset.UtcNow,
             "MEETING_NOT_STARTED", "The meeting must start before submitting a report.", 409);
         Require(!await db.VerificationReports.AnyAsync(r => r.VerificationAssignment.ProjectVerificationId == verification.Id, ct),
@@ -50,6 +61,7 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
         db.VerificationReports.Add(report);
         Audit(report.Id, 1, "Submitted", actor.Id, now, null);
         assignment.Status = VerificationAssignmentStatus.Completed;
+        assignment.ReportDraftJson = null;
         assignment.CompletedAt = now;
         assignment.UpdatedAt = now;
         Finalize(verification, assessment.Outcome, actor.Id, now);
@@ -85,6 +97,28 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
 
     private IQueryable<VerificationReport> Reports() => db.VerificationReports
         .Include(r => r.VerificationAssignment).ThenInclude(a => a.ProjectVerification).ThenInclude(v => v.Project);
+
+    private async Task<VerificationAssignment> GetEditableAssignmentAsync(Guid accountId, Guid assignmentId, CancellationToken ct)
+    {
+        var actor = await ActorAsync(accountId, true, ct);
+        return await FindEditableAssignmentAsync(actor.Id, assignmentId, ct);
+    }
+
+    private async Task<VerificationAssignment> FindEditableAssignmentAsync(Guid actorId, Guid assignmentId, CancellationToken ct)
+    {
+        var assignment = await db.VerificationAssignments.Include(a => a.ProjectVerification)
+            .Include(a => a.Report).FirstOrDefaultAsync(a => a.Id == assignmentId && a.AssignedToUserId == actorId, ct)
+            ?? throw new ReportException("ASSIGNMENT_NOT_FOUND", "Assignment not found.", 404);
+        Require(assignment.Report == null, "REPORT_EXISTS", "A submitted report is immutable.", 409);
+        Require(assignment.Status is VerificationAssignmentStatus.Assigned or VerificationAssignmentStatus.Overdue &&
+            assignment.ReplacedAt == null && assignment.ReplacedBy == null &&
+            db.Entry(assignment).Property<Guid?>("ReplacedById").CurrentValue == null,
+            "ASSIGNMENT_LOCKED", "Only active, unreplaced assignments allow report editing.", 409);
+        var verification = assignment.ProjectVerification;
+        Require(verification.Status == ProjectVerificationStatus.Pending && verification.FinalizedAt == null,
+            "VERIFICATION_LOCKED", "Only pending verifications allow report editing.", 409);
+        return assignment;
+    }
 
     private async Task<UserProfile> ActorAsync(Guid accountId, bool write, CancellationToken ct)
     {
@@ -124,7 +158,7 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
         verification.UpdatedAt = now;
     }
 
-    private async Task<ReportResponse> MutateAsync(Func<Task<ReportResponse>> action, CancellationToken ct)
+    private async Task<T> MutateAsync<T>(Func<Task<T>> action, CancellationToken ct)
     {
         try
         {

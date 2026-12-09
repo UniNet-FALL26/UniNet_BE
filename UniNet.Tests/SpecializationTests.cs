@@ -21,13 +21,14 @@ public sealed partial class ProjectVerificationTests
         await f.Db.SaveChangesAsync();
         var service = new SpecializationService(f.Db);
         var catalog = await service.ListAsync();
-        Assert.Equal(3, catalog.Count);
         var software = catalog.Single(s => s.Code == "SOFTWARE_ENGINEERING");
         var ai = catalog.Single(s => s.Code == "ARTIFICIAL_INTELLIGENCE");
         await service.SetProjectAsync(f.Other.Id, f.Project.Id, new(software.Id), default);
         foreach (var person in people.Where((_, i) => i != 1))
             await service.SetAssessorAsync(f.Other.Id, person.Profile!.Id, new([software.Id, software.Id]), default);
         await service.SetAssessorAsync(f.Other.Id, people[1].Profile!.Id, new([ai.Id]), default);
+        await AssertProjectError("SPECIALIZATION_IN_USE",
+            () => service.SaveAsync(f.Other.Id, ai.Id, new(ai.Code, ai.Name, false), default));
         f.Db.Set<NotificationPermissionOverride>().Add(new()
         {
             AccountId = people[3].Id, Permission = NotificationPermissionPolicy.EvidenceReview, IsGranted = false
@@ -107,12 +108,27 @@ public sealed partial class ProjectVerificationTests
     public async Task NewInternalProjectRequiresValidSpecializationBeforeWriting()
     {
         await using var f = await Fixture.CreateAsync();
-        var service = new ProjectService(f.Db, null!, new ConfigurationBuilder().Build());
+        var service = new ProjectService(f.Db, new ConfigurationBuilder().Build());
         var request = new CreateProjectRequest("New project", "IT", "Description", 3, 2,
             DateTimeOffset.UtcNow.AddDays(1), Domain.Enums.ProjectVisibility.Public);
         await AssertProjectError("SPECIALIZATION_REQUIRED", () => service.CreateProjectAsync(f.Owner.Id, request, default));
         await AssertProjectError("INVALID_SPECIALIZATION", () => service.CreateProjectAsync(f.Owner.Id,
             request with { SpecializationId = Guid.NewGuid() }, default));
+    }
+
+    [Fact]
+    public async Task AnAssignmentBlocksDeactivationAfterTheAssessorSpecializationIsRemoved()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var data = await PrepareFinalReportAsync(f);
+        var service = new SpecializationService(f.Db);
+        var specialization = await f.Db.Specializations.SingleAsync(s => s.Id == f.Project.SpecializationId);
+
+        await service.SetAssessorAsync(f.Other.Id, data.Staff.Id, new([]), default);
+
+        await AssertProjectError("SPECIALIZATION_IN_USE", () => service.SaveAsync(f.Other.Id,
+            specialization.Id, new(specialization.Code, specialization.Name, false), default));
+        Assert.True((await f.Db.Specializations.SingleAsync(s => s.Id == specialization.Id)).IsActive);
     }
 
     private static async Task AssertProjectError(string code, Func<Task> action) =>

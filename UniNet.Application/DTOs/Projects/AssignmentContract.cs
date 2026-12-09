@@ -1,5 +1,7 @@
 using UniNet.Domain.Enums;
 
+using UniNet.Application.DTOs.Projects;
+
 namespace UniNet.Application;
 
 public record CreateAssignmentRequest(Guid ProjectVerificationId, Guid AssignedToUserId);
@@ -16,7 +18,9 @@ public record AssignmentProjectResponse(Guid Id, string Title, string ProjectFie
     ProjectStatus Status, Guid? LeaderId, List<ProjectSkillInfo> Skills, List<ProjectMemberInfo> Members,
     ProjectLeaderInfo? Leader, Guid? OwnerUserId = null,
     UniNet.Application.DTOs.Projects.ExternalProjectDraftData? ExternalDetails = null,
-    SpecializationResponse? Specialization = null);
+    SpecializationResponse? Specialization = null, HubDetails? Details = null,
+    string? LogoUrl = null, string[]? Technologies = null, HubRecruitment? Recruitment = null,
+    DateTimeOffset? CreatedAt = null, DateTimeOffset? UpdatedAt = null);
 public record AssignmentAssigneeResponse(Guid UserId, string FullName, string? AvatarUrl, string Nickname);
 public record AssignmentDetailResponse(AssignmentResponse Assignment, AssignmentProjectResponse Project,
     VerificationReportResponse? Report,

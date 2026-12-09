@@ -118,7 +118,6 @@ public sealed class ContributionEndToEndHttpTests
                 .ReplaceService<IModelCustomizer, UtcSqliteModelCustomizer>());
             builder.Configuration["Cloudinary:CloudName"] = "test-cloud";
             builder.Services.AddScoped<AuthService>();
-            builder.Services.AddScoped<ProjectModerationService>();
             builder.Services.AddScoped<IProjectService, ProjectService>();
             builder.Services.AddScoped<IContributionService, ContributionService>();
             builder.Services.AddSingleton<IAIModerationService, FakeModerationService>();

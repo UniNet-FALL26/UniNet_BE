@@ -15,6 +15,20 @@ Never commit credentials. The API fails at startup if the database connection or
 
 The API reads the ignored `UniNet_BE/.env` file at startup (or `.env` in its content root), including nested keys using `__`. Local file values override appsettings/user secrets; explicit process environment and command-line values take precedence. EF design-time commands also read `ConnectionStrings__UniNet` from this file when the environment variable is not set.
 
+## Password recovery
+
+Set `Auth__PasswordResetUrl` to the frontend reset page, for example
+`https://app.example.com/reset-password`. Password recovery uses the existing
+`AssessorOnboarding__Brevo__ApiKey` and `AssessorOnboarding__Brevo__From`
+settings. API replicas must share the Data Protection key ring.
+
+- `POST /api/auth/forgot-password` accepts `email` and returns `202` after queuing the request.
+- The reset page reads the token from `#token=...`, clears the fragment after reading it, and sends `token`, `newPassword` and `confirmPassword` to `POST /api/auth/reset-password`.
+- `POST /api/auth/change-password` requires an access token and accepts `currentPassword`, `newPassword` and `confirmPassword`.
+
+Reset links expire after 15 minutes. Both password updates return `204` on
+success, revoke existing sessions and require the user to sign in again.
+
 ## Verification meeting calendar
 
 `UniNet.API/appsettings.json` supplies the meeting calendar: Vietnam time
