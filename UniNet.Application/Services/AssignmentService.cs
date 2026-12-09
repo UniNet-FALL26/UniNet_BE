@@ -22,15 +22,18 @@ public sealed class AssignmentService(UniNetDbContext db) : IAssignmentService
         var assignment = await AssignmentQuery().AsNoTracking()
             .Include(a => a.AssignedToUser)
             .Include(a => a.ProjectVerification).ThenInclude(v => v.Project).ThenInclude(p => p.Creator)
-            .Include(a => a.ProjectVerification).ThenInclude(v => v.Project)
-
+            .Include(a => a.ProjectVerification).ThenInclude(v => v.Project).ThenInclude(p => p.Details)
+            .Include(a => a.ProjectVerification).ThenInclude(v => v.Project).ThenInclude(p => p.Recruitment)
             .Include(a => a.ProjectVerification).ThenInclude(v => v.Project)
                 .ThenInclude(p => p.Members).ThenInclude(m => m.User)
             .Include(a => a.Report).AsSplitQuery()
             .FirstOrDefaultAsync(a => a.Id == assignmentId &&
-                (user.Account.Role == AccountRole.Admin || a.AssignedToUserId == user.Id), ct)
+                (user.Account.Role == AccountRole.Admin ||
+                 a.AssignedToUserId == user.Id && a.Status != VerificationAssignmentStatus.Cancelled), ct)
             ?? throw NotFound();
-        return AssignmentMapping.ToDetailResponse(assignment);
+        var project = ProjectHubService.Map(assignment.ProjectVerification.Project, user.Id, null);
+        var projects = await ProjectHubService.WithUploadMetadata(db, [project], ct);
+        return AssignmentMapping.ToDetailResponse(assignment, projects[0]);
     }
 
     public async Task<AssignmentsResponse> GetMyAssignmentsAsync(Guid accountId,

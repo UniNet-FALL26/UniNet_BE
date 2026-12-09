@@ -12,43 +12,11 @@ namespace UniNet.Tests;
 
 public sealed partial class ProjectVerificationTests
 {
-    private sealed class ModerationProbe : IAIModerationService
-    {
-        public Task<bool> ReviewContentAsync(string title, string content, CancellationToken ct = default)
-            => Task.FromResult(true);
-
-        public int Calls;
-        public Task<AiModerationResult> AnalyzeProjectAsync(ProjectModerationInput input, CancellationToken cancellationToken = default)
-        { Calls++; return Task.FromResult(new AiModerationResult("safe", "safe", false, false, false, 0.95m, "Safe", [])); }
-    }
-
-    [Theory]
-    [InlineData("TRANSIENT_ERROR", 0, 1)]
-    [InlineData("CONFIG_ERROR", 0, 0)]
-    [InlineData("TRANSIENT_ERROR", 5, 0)]
-    public async Task ModerationBackgroundRetryOnlyRetriesTemporaryErrorsWithinLimit(string flag, int retries, int expectedCalls)
-    {
-        await using var f = await Fixture.CreateAsync();
-        var now = DateTimeOffset.UtcNow;
-        f.Project.Status = ProjectStatus.Pending;
-        f.Configuration["ProjectModeration:AutoApproveConfidence"] = "0.9";
-        f.Db.ProjectModerations.Add(new() { Id = Guid.NewGuid(), ProjectId = f.Project.Id, Status = ProjectModerationStatus.Error,
-            ContentHash = "old", AttemptNumber = 1, RetryCount = retries, UpdatedAt = now.AddMinutes(-11),
-            ResultJson = "{\"flags\":[\"" + flag + "\"]}" });
-        await f.Db.SaveChangesAsync();
-        var probe = new ModerationProbe();
-        var service = new ProjectModerationService(probe, f.Db, f.Configuration);
-        await service.RetryTransientErrorsAsync(now, default);
-        await service.RetryTransientErrorsAsync(now, default);
-        Assert.Equal(expectedCalls, probe.Calls);
-        Assert.Equal(1 + expectedCalls, await f.Db.ProjectModerations.CountAsync(m => m.Purpose == ProjectModerationPurpose.ProjectSubmission));
-    }
-
     [Fact]
     public async Task ProjectStatusOnlyCreatorCanCompleteActiveProject()
     {
         await using var f = await Fixture.CreateAsync();
-        var service = new ProjectService(f.Db, null!, f.Configuration);
+        var service = new ProjectService(f.Db, f.Configuration);
         f.Project.Status = ProjectStatus.Active;
         var joinedAt = DateTimeOffset.UtcNow.AddDays(-2);
         f.Db.ProjectMembers.Add(new ProjectMember

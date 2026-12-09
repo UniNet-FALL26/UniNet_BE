@@ -10,7 +10,7 @@ using UniNet.Infrastructure.Data;
 
 namespace UniNet.Application.Services;
 
-public sealed class ProjectService(UniNetDbContext db, ProjectModerationService moderation,
+public sealed class ProjectService(UniNetDbContext db,
     IConfiguration configuration) : IProjectService
 {
     public async Task<ProjectStatusResponse> UpdateStatusAsync(Guid accountId, UpdateProjectStatusRequest request, CancellationToken ct)
@@ -227,13 +227,7 @@ public sealed class ProjectService(UniNetDbContext db, ProjectModerationService 
 
             var ongoingCount = await db.Projects.AsNoTracking()
                 .Where(p => p.CreatorId == userProfile.Id)
-                .Where(p => p.Status == ProjectStatus.Pending || p.Status == ProjectStatus.Active ||
-                    (p.Status == ProjectStatus.Rejected && p.Moderations.Where(m => m.Purpose == ProjectModerationPurpose.ProjectSubmission)
-                        .OrderByDescending(m => m.AttemptNumber)
-                        .Select(m => m.Status == ProjectModerationStatus.Pending ||
-                            m.Status == ProjectModerationStatus.Processing ||
-                            m.Status == ProjectModerationStatus.ReviewRequired)
-                        .FirstOrDefault()))
+                .Where(p => p.Status == ProjectStatus.Pending || p.Status == ProjectStatus.Active)
                 .CountAsync(ct);
             Require(ongoingCount < projectLimit, "PROJECT_LIMIT_REACHED",
                 $"You can lead a maximum of {projectLimit} ongoing projects simultaneously.", 409);
@@ -261,15 +255,9 @@ public sealed class ProjectService(UniNetDbContext db, ProjectModerationService 
             .FirstOrDefaultAsync(p => p.Id == projectId, cancellationToken: ct);
 
         Require(project != null, "PROJECT_NOT_FOUND", "Project not found.", 404);
-        if (project.Status is (ProjectStatus.Pending or ProjectStatus.Rejected) &&
-            project.Creator.AccountId != userId &&
-            !await db.ProjectMembers.AnyAsync(m => m.ProjectId == projectId && m.Status == ProjectMemberStatus.Active &&
-                m.User.AccountId == userId, ct))
-        {
-            Require(!await db.ProjectModerations.AnyAsync(m => m.ProjectId == projectId &&
-                m.Purpose == ProjectModerationPurpose.ProjectHubSubmission, ct),
-                "PROJECT_NOT_FOUND", "Project not found.", 404);
-        }
+        if (project.Status == ProjectStatus.Rejected && project.Creator.AccountId != userId &&
+            !project.Members.Any(m => m.Status == ProjectMemberStatus.Active && m.User.AccountId == userId))
+            throw NotFound();
 
         return await MapToDetailResponseAsync(project, userId, ct);
     }
@@ -291,16 +279,9 @@ public sealed class ProjectService(UniNetDbContext db, ProjectModerationService 
         Require(userProfile != null, "PROFILE_NOT_FOUND", "User profile not found.", 404);
         Require(project.CreatorId == userProfile.Id, "UNAUTHORIZED", "Only the project creator can update it.", 403);
 
-        Require(!await db.ProjectModerations.AnyAsync(m => m.ProjectId == projectId &&
-            m.Purpose == ProjectModerationPurpose.ProjectHubSubmission, ct),
-            "USE_PROJECT_HUB", "Update this project through Project Hub.", 409);
-
         Require(project.Status is ProjectStatus.Pending or ProjectStatus.Rejected ||
                 (project.Status == ProjectStatus.Active && project.RecruitmentStatus == RecruitmentStatus.Open),
             "INVALID_PROJECT_STATE", "Only projects with Pending, Rejected, or Active (with open recruitment) status can be updated.", 400);
-        Require(!await db.ProjectModerations.Where(m => m.Purpose == ProjectModerationPurpose.ProjectSubmission).AnyAsync(m => m.ProjectId == projectId &&
-                (m.Status == ProjectModerationStatus.Pending || m.Status == ProjectModerationStatus.Processing), ct),
-            "MODERATION_IN_PROGRESS", "Cannot edit project while it is under moderation.", 409);
 
         if (request.SpecializationId.HasValue && request.SpecializationId != project.SpecializationId)
         {
@@ -337,13 +318,13 @@ public sealed class ProjectService(UniNetDbContext db, ProjectModerationService 
         }
 
 
-        project.Status = ProjectStatus.Pending;
+        project.Status = ProjectStatus.Active;
         project.UpdatedAt = DateTimeOffset.UtcNow;
         var memberAccountIds = await db.ProjectMembers.Where(m => m.ProjectId == projectId && m.Status == ProjectMemberStatus.Active)
             .Select(m => m.User.AccountId).ToArrayAsync(ct);
         await NotificationService.EnqueueAsync(db, memberAccountIds.Where(id => id != userId),
             new("project.updated", "Project", "Thông tin dự án được cập nhật",
-                $"Thông tin dự án {project.Title} đã thay đổi và đang chờ kiểm duyệt lại.", "Project", projectId,
+                $"Thông tin dự án {project.Title} đã thay đổi.", "Project", projectId,
                 EventKey: $"project:{projectId}:updated:{project.UpdatedAt.UtcTicks}", SenderUserId: userId), ct);
         await db.SaveChangesAsync(ct);
 
@@ -388,9 +369,6 @@ public sealed class ProjectService(UniNetDbContext db, ProjectModerationService 
         Require(canDelete, "CANNOT_DELETE_PROJECT", reason ?? "Cannot delete project.", 400);
 
         // Delete related data
-        Require(!await db.ProjectModerations.Where(m => m.Purpose == ProjectModerationPurpose.ProjectSubmission).AnyAsync(m => m.ProjectId == projectId &&
-                (m.Status == ProjectModerationStatus.Pending || m.Status == ProjectModerationStatus.Processing), ct),
-            "MODERATION_IN_PROGRESS", "Cannot delete project while it is under moderation.", 409);
         db.ProjectMembers.RemoveRange(project.Members);
         db.ProjectModerations.RemoveRange(await db.ProjectModerations
             .Where(m => m.ProjectId == projectId && m.Purpose == ProjectModerationPurpose.ProjectSubmission).ToListAsync(ct));
@@ -472,11 +450,7 @@ public sealed class ProjectService(UniNetDbContext db, ProjectModerationService 
             .AsQueryable();
 
         // Apply every eligibility filter before counting or paginating.
-        query = query.Where(p => p.Status == ProjectStatus.Active);
-        query = query.Where(p => p.Moderations.Where(m => m.Purpose == ProjectModerationPurpose.ProjectSubmission)
-            .OrderByDescending(m => m.AttemptNumber)
-            .Select(m => (ProjectModerationStatus?)m.Status)
-            .FirstOrDefault() == ProjectModerationStatus.Approved);
+        query = query.Where(p => p.Status == ProjectStatus.Active && p.Visibility == ProjectVisibility.Public);
 
         // Filter: must have RecruitmentStatus = Open (default if not specified)
         var filterStatus = recruitmentStatus ?? RecruitmentStatus.Open;

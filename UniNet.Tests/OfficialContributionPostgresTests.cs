@@ -375,7 +375,7 @@ public sealed partial class GitExperimentalContributionPostgresHttpTests
         Assert.Equal("OfficialV2", (await OfficialService(db).StatusAsync(project.Id, owner.Id, default)).Mode);
         Assert.Contains("AuthorizedRepositoryRequired", (await OfficialService(db).StatusAsync(project.Id, owner.Id, default)).Blockers);
         Assert.Contains("VerifiedGitIdentityRequired", (await OfficialService(db).StatusAsync(project.Id, owner.Id, default)).Blockers);
-        var service = new ProjectService(db, null!, new ConfigurationBuilder().Build());
+        var service = new ProjectService(db, new ConfigurationBuilder().Build());
         await service.UpdateStatusAsync(owner.Id, new(project.Id, ProjectStatus.Completed), default);
         Assert.False(await db.ContributionCycles.AnyAsync(x => x.ProjectId == project.Id));
         Assert.Equal("CONTRIBUTION_USE_OFFICIAL_V2", (await Assert.ThrowsAsync<ProjectException>(() => new ContributionService(db).GetCycleAsync(project.Id, owner.Id, default))).Code);

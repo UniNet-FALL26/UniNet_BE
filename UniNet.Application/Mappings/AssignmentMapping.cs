@@ -1,3 +1,4 @@
+using UniNet.Application.DTOs.Projects;
 using UniNet.Domain.Entities;
 
 namespace UniNet.Application;
@@ -11,7 +12,7 @@ public static class AssignmentMapping
         a.ProjectVerification.ScheduledEndAt, a.ProjectVerification.MeetingStartAt,
         a.ProjectVerification.MeetingEndAt, a.CompletedAt);
 
-    public static AssignmentDetailResponse ToDetailResponse(VerificationAssignment a) => new(ToResponse(a),
+    public static AssignmentDetailResponse ToDetailResponse(VerificationAssignment a, HubProject project) => new(ToResponse(a),
         new(a.ProjectVerification.Project.Id, a.ProjectVerification.Project.Title,
             a.ProjectVerification.Project.ProjectField, a.ProjectVerification.Project.Description,
             a.ProjectVerification.Project.Status, ProjectIdentityMapping.LeaderId(a.ProjectVerification.Project),
@@ -22,7 +23,8 @@ public static class AssignmentMapping
                 .Select(m => new ProjectMemberInfo(m.UserId, m.User.FullName, m.User.Nickname,
                     m.User.AvatarUrl, m.Role, m.Status, m.JoinedAt)).ToList(),
             ProjectIdentityMapping.Leader(a.ProjectVerification.Project),
-            a.ProjectVerification.Project.CreatorId, ProjectIdentityMapping.ExternalDetails(a.ProjectVerification.Project), SpecializationMapping.ToResponse(a.ProjectVerification.Project.Specialization)),
+            a.ProjectVerification.Project.CreatorId, ProjectIdentityMapping.ExternalDetails(a.ProjectVerification.Project), SpecializationMapping.ToResponse(a.ProjectVerification.Project.Specialization),
+            project.Details, project.LogoUrl, project.Technologies, project.Recruitment, project.CreatedAt, project.UpdatedAt),
         a.Report == null ? null : ProjectVerificationMapping.ToReportResponse(a.Report),
         Services.ProjectAssessmentPolicy.ReadRubric(a.ProjectVerification.AssessmentRubricJson),
         new(a.AssignedToUserId, a.AssignedToUser.FullName, a.AssignedToUser.AvatarUrl, a.AssignedToUser.Nickname));

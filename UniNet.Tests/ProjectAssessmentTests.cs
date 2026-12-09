@@ -136,6 +136,14 @@ public sealed partial class ProjectVerificationTests
     public async Task AssessmentSurvivesReloadAndAllReportMappings()
     {
         await using var f = await Fixture.CreateAsync(); var data = await PrepareFinalReportAsync(f);
+        var project = await f.Db.Projects.SingleAsync();
+        project.Details = new()
+        {
+            Description = "Implementation details",
+            Documents = """[{"url":"https://files.example.test/spec.pdf","name":"spec.pdf","type":"document"}]""",
+            Media = """[{"url":"https://files.example.test/demo.mp4","name":"demo.mp4","type":"video"}]"""
+        };
+        await f.Db.SaveChangesAsync();
         var request = FinalReport(data.Assignment) with { Outcome = null };
         var result = await new ReportService(f.Db).SubmitAsync(data.Staff.AccountId, request);
         f.Db.ChangeTracker.Clear();
@@ -148,6 +156,11 @@ public sealed partial class ProjectVerificationTests
         var assignment = await new AssignmentService(f.Db, f.Configuration).GetDetailAsync(data.Assignment, data.Staff.AccountId);
         Assert.Equal("1.0", assignment.AssessmentRubric!.Version);
         Assert.Equal(80m, assignment.Report!.Assessment!.TotalScore);
+        Assert.Equal("Implementation details", assignment.Project.Details!.Description);
+        Assert.Equal("https://files.example.test/spec.pdf", Assert.Single(assignment.Project.Details.Documents).Url);
+        Assert.Equal("https://files.example.test/demo.mp4", Assert.Single(assignment.Project.Details.Media).Url);
+        var projects = await new PortfolioService(f.Db).EligibleProjectList(f.Owner.Id, default);
+        Assert.Equal(data.Staff.Id, Assert.Single(projects).Verification!.Assessor!.UserId);
         var stored = await f.Db.VerificationReports.SingleAsync();
         stored.AssessmentJson = "{}";
         await Assert.ThrowsAsync<InvalidOperationException>(() => f.Db.SaveChangesAsync());

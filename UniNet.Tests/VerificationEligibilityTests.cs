@@ -15,7 +15,7 @@ public sealed partial class ProjectVerificationTests
         await using var f = await Fixture.CreateAsync();
         f.Project.Status = ProjectStatus.Active;
         await f.Db.SaveChangesAsync();
-        await new ProjectService(f.Db, null!, f.Configuration).UpdateStatusAsync(f.Owner.Id,
+        await new ProjectService(f.Db, f.Configuration).UpdateStatusAsync(f.Owner.Id,
             new(f.Project.Id, ProjectStatus.Completed), default);
         var tasks = new UniNet.API.Controllers.ProjectTasksController
         {

@@ -1,8 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using UniNet.Application.Interfaces;
 using UniNet.Application.DTOs.Projects;
 using UniNet.Domain;
 using UniNet.Domain.Entities;
@@ -11,8 +9,7 @@ using UniNet.Infrastructure.Data;
 
 namespace UniNet.Application.Services;
 
-public sealed partial class ProjectHubService(UniNetDbContext db, IAIModerationService aiModeration,
-    IConfiguration configuration)
+public sealed partial class ProjectHubService(UniNetDbContext db)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private IQueryable<Project> Projects() => db.Projects.Include(p => p.Creator)
@@ -42,8 +39,7 @@ public sealed partial class ProjectHubService(UniNetDbContext db, IAIModerationS
     public async Task<HubPage> DiscoverAsync(Guid accountId, int page, int pageSize, string? q, CancellationToken ct)
     {
         var actor = await Actor(accountId, ct); var now = DateTimeOffset.UtcNow;
-        var query = Projects().AsNoTracking().Where(p => (p.Status == ProjectStatus.Active || (p.Status == ProjectStatus.Pending &&
-            !p.Moderations.Any(m => m.Purpose == ProjectModerationPurpose.ProjectHubSubmission))) && p.Recruitment != null &&
+        var query = Projects().AsNoTracking().Where(p => (p.Status == ProjectStatus.Active || p.Status == ProjectStatus.Pending) && p.Recruitment != null &&
             p.Recruitment.Status == ProjectRecruitmentStatus.Open && (p.Recruitment.Deadline == null || p.Recruitment.Deadline > now));
         return await Page(query, actor.Id, page, pageSize, q, ct);
     }
@@ -63,14 +59,13 @@ public sealed partial class ProjectHubService(UniNetDbContext db, IAIModerationS
         var reviews = await db.ProjectPersonalReviews.AsNoTracking().Where(r => ids.Contains(r.ProjectId) && r.UserId == actor)
             .ToDictionaryAsync(r => r.ProjectId, ct);
         var items = projects.Select(p => Map(p, actor, reviews.GetValueOrDefault(p.Id))).ToArray();
-        return new(await WithUploadMetadata(items, ct), count, page, pageSize);
+        return new(await WithUploadMetadata(db, items, ct), count, page, pageSize);
     }
 
     public async Task<HubProject> GetAsync(Guid id, Guid accountId, CancellationToken ct)
     {
         var actor = await Actor(accountId, ct); var p = await Project(id, ct);
-        if (!ActiveMember(p, actor.Id) && p.Status is (ProjectStatus.Pending or ProjectStatus.Rejected) &&
-            await HasHubModeration(id, ct))
+        if (p.Status == ProjectStatus.Rejected && p.CreatorId != actor.Id && !ActiveMember(p, actor.Id))
             throw new ProjectException("PROJECT_NOT_FOUND", "Project not found.", 404);
         return await Response(p, actor.Id, ct);
     }
@@ -88,10 +83,10 @@ public sealed partial class ProjectHubService(UniNetDbContext db, IAIModerationS
     private async Task<HubProject> Response(Project p, Guid actor, CancellationToken ct)
     {
         var review = await db.ProjectPersonalReviews.AsNoTracking().SingleOrDefaultAsync(r => r.ProjectId == p.Id && r.UserId == actor, ct);
-        return (await WithUploadMetadata([Map(p, actor, review)], ct))[0];
+        return (await WithUploadMetadata(db, [Map(p, actor, review)], ct))[0];
     }
 
-    private async Task<HubProject[]> WithUploadMetadata(HubProject[] projects, CancellationToken ct)
+    internal static async Task<HubProject[]> WithUploadMetadata(UniNetDbContext db, HubProject[] projects, CancellationToken ct)
     {
         var urls = projects.SelectMany(p => p.Details.Documents.Concat(p.Details.Media))
             .Select(file => file.Url).Distinct(StringComparer.Ordinal).ToArray();
@@ -110,7 +105,7 @@ public sealed partial class ProjectHubService(UniNetDbContext db, IAIModerationS
             Media = project.Details.Media.Select(Enrich).ToArray() } }).ToArray();
     }
 
-    private static HubProject Map(Project p, Guid actor, ProjectPersonalReview? review)
+    internal static HubProject Map(Project p, Guid actor, ProjectPersonalReview? review)
     {
         var d = p.Details;
         var details = new HubDetails { Description = d?.Description, Features = Read<string[]>(d?.Features) ?? [],

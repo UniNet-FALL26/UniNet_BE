@@ -244,7 +244,6 @@ builder.Services.AddScoped<UniNet.Application.Interfaces.IVerificationPaymentRen
 builder.Services.AddHttpClient<UniNet.Application.Interfaces.IPaymentProvider, PayOSPaymentProvider>(client =>
     client.Timeout = TimeSpan.FromSeconds(30))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-builder.Services.AddScoped<ProjectModerationService>();
 builder.Services.AddScoped<ProfileDevelopmentSeed>();
 builder.Services.AddScoped<ICommunityService,CommunityService>();
 builder.Services.AddScoped<IAdvertisementService, AdvertisementService>();

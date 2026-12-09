@@ -85,7 +85,7 @@ public sealed class ProjectResponseTests
                 Role = "Developer", Status = memberStatus });
         db.Projects.AddRange(created, joined, left, kicked, unrelated, wrongStatus);
         await db.SaveChangesAsync();
-        var service = new ProjectService(db, null!, new ConfigurationBuilder().Build());
+        var service = new ProjectService(db, new ConfigurationBuilder().Build());
 
         var response = await service.GetProjectsByStatusAsync(student.Id, status, 1, 10);
         Assert.Equal(2, response.TotalItems);
