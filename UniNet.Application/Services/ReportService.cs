@@ -71,7 +71,6 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
                 assessment.Outcome switch
                 {
                     ProjectVerificationStatus.Verified => "Dự án của bạn đã đạt thẩm định.",
-                    ProjectVerificationStatus.InsufficientEvidence => "Dự án của bạn chưa đủ cơ sở đánh giá. Mở hồ sơ để xem minh chứng còn thiếu.",
                     _ => "Dự án của bạn chưa đạt thẩm định. Mở hồ sơ để xem kết quả."
                 },
                 "ProjectVerification", verification.Id, EventKey: $"project-verification:{verification.Id}:finalized", SenderUserId: accountId), ct);

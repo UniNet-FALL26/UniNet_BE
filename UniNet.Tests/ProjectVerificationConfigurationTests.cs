@@ -16,6 +16,9 @@ public sealed partial class ProjectVerificationTests
         var policy = ProjectVerificationPolicy.Load(configuration);
         var zone = policy.RequireMeetingPolicy();
         Assert.Equal(TimeSpan.FromHours(7), zone.GetUtcOffset(DateTimeOffset.UtcNow));
+        Assert.Contains(DayOfWeek.Sunday, policy.WorkingDays);
+        Assert.Equal(new TimeOnly(8, 0), policy.WorkdayStart);
+        Assert.Equal(new TimeOnly(22, 0), policy.WorkdayEnd);
         await using var f = await Fixture.CreateAsync(configuration: configuration);
         var id = (await f.CreateVerificationAsync()).Verification.Id;
         var from = DateTimeOffset.UtcNow.AddDays(2);
@@ -36,7 +39,11 @@ public sealed partial class ProjectVerificationTests
             Assert.Equal(1, slot.RemainingCapacity);
         }
 
-        var first = available.Slots.First(slot => TimeZoneInfo.ConvertTime(slot.StartAt, zone).Minute == 30);
+        Assert.Contains(available.Slots, slot => TimeZoneInfo.ConvertTime(slot.StartAt, zone).Minute == 30);
+        var first = available.Slots.First(slot =>
+            TimeZoneInfo.ConvertTime(slot.StartAt, zone).DayOfWeek == DayOfWeek.Sunday &&
+            TimeZoneInfo.ConvertTime(slot.StartAt, zone).TimeOfDay == TimeSpan.FromHours(21) &&
+            TimeZoneInfo.ConvertTime(slot.EndAt, zone).TimeOfDay == TimeSpan.FromHours(22));
         var reserved = await f.Service.ScheduleMeetingAsync(id, f.Owner.Id, new(first.StartAt, first.EndAt));
         Assert.Equal(VerificationBookingStatus.Held, reserved.Verification.BookingStatus);
         Assert.Equal(first.StartAt, reserved.Verification.ScheduledStartAt);

@@ -103,4 +103,4 @@ public sealed record ProfileAppearanceSettings
 }
 
 public sealed record PortfolioProjectVerification(Guid Id, string Status, DateTimeOffset? FinalizedAt,
-    AssignmentAssigneeResponse? Assessor = null);
+    AssignmentAssigneeResponse? Assessor = null, decimal? TotalScore = null);

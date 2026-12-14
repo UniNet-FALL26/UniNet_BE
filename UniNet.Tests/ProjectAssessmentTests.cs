@@ -14,7 +14,7 @@ internal static class AssessmentTestData
 {
     internal static ProjectAssessmentInput Complete(decimal score = 80) => new("1.0",
         ProjectAssessmentPolicy.Current.Criteria.Select(c => new CriterionScoreInput(c.Code, score,
-            "Reviewed against published requirements", "Demo and source code at submitted revision")).ToList(),
+            "Reviewed against published requirements")).ToList(),
         ProjectAssessmentPolicy.Current.Conditions.Select(c => new ConditionCheckInput(c.Code, true, "Checked during review")).ToList());
 }
 
@@ -55,13 +55,13 @@ public sealed class ProjectAssessmentTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void UnknownScoreOrConditionIsInsufficientAndHasNoTotal(bool scoreMissing)
+    public void RejectsMissingScoreOrConditionDecision(bool scoreMissing)
     {
         var input = AssessmentTestData.Complete();
         if (scoreMissing) input.Scores[0] = input.Scores[0] with { Score = null, Evidence = null, Reason = "Requirements document missing" };
         else input.Conditions[0] = input.Conditions[0] with { Passed = null, Reason = "Sharing rights cannot be established" };
-        var result = ProjectAssessmentPolicy.Evaluate(ProjectAssessmentPolicy.Current, input);
-        Assert.Null(result.TotalScore); Assert.Equal(ProjectVerificationStatus.InsufficientEvidence, result.Outcome);
+        var error = Assert.Throws<ReportException>(() => ProjectAssessmentPolicy.Evaluate(ProjectAssessmentPolicy.Current, input));
+        Assert.Equal(scoreMissing ? "CRITERION_SCORE_REQUIRED" : "CONDITION_DECISION_REQUIRED", error.Code);
     }
 
     [Theory]
@@ -71,7 +71,7 @@ public sealed class ProjectAssessmentTests
     [InlineData("range", "INVALID_CRITERION_SCORE")]
     [InlineData("precision", "INVALID_CRITERION_SCORE")]
     [InlineData("reason", "INVALID_CRITERION_REASON")]
-    [InlineData("evidence", "CRITERION_EVIDENCE_REQUIRED")]
+    [InlineData("evidence", "INVALID_CRITERION_EVIDENCE")]
     [InlineData("condition", "INVALID_CONDITIONS")]
     [InlineData("conditionReason", "INVALID_CONDITION_REASON")]
     [InlineData("version", "RUBRIC_VERSION_MISMATCH")]
@@ -85,8 +85,8 @@ public sealed class ProjectAssessmentTests
             case "unknown": input.Scores[0] = input.Scores[0] with { Code = "unknown" }; break;
             case "range": input.Scores[0] = input.Scores[0] with { Score = 101 }; break;
             case "precision": input.Scores[0] = input.Scores[0] with { Score = 64.999m }; break;
-            case "reason": input.Scores[0] = input.Scores[0] with { Score = null, Reason = " " }; break;
-            case "evidence": input.Scores[0] = input.Scores[0] with { Evidence = null }; break;
+            case "reason": input.Scores[0] = input.Scores[0] with { Reason = " " }; break;
+            case "evidence": input.Scores[0] = input.Scores[0] with { Evidence = new string('x', 4001) }; break;
             case "condition": input.Conditions[0] = input.Conditions[1]; break;
             case "conditionReason": input.Conditions[0] = input.Conditions[0] with { Reason = " " }; break;
             case "version": input = input with { RubricVersion = "2.0" }; break;
@@ -160,7 +160,9 @@ public sealed partial class ProjectVerificationTests
         Assert.Equal("https://files.example.test/spec.pdf", Assert.Single(assignment.Project.Details.Documents).Url);
         Assert.Equal("https://files.example.test/demo.mp4", Assert.Single(assignment.Project.Details.Media).Url);
         var projects = await new PortfolioService(f.Db).EligibleProjectList(f.Owner.Id, default);
-        Assert.Equal(data.Staff.Id, Assert.Single(projects).Verification!.Assessor!.UserId);
+        var verification = Assert.Single(projects).Verification!;
+        Assert.Equal(data.Staff.Id, verification.Assessor!.UserId);
+        Assert.Equal(80m, verification.TotalScore);
         var stored = await f.Db.VerificationReports.SingleAsync();
         stored.AssessmentJson = "{}";
         await Assert.ThrowsAsync<InvalidOperationException>(() => f.Db.SaveChangesAsync());
@@ -179,18 +181,19 @@ public sealed partial class ProjectVerificationTests
     }
 
     [Fact]
-    public async Task InsufficientEvidenceFinalizesAsDistinctResultWithoutRefund()
+    public async Task MissingScoreDoesNotFinalizeVerification()
     {
         await using var f = await Fixture.CreateAsync(); var data = await PrepareFinalReportAsync(f);
         var assessment = AssessmentTestData.Complete();
         assessment.Scores[4] = assessment.Scores[4] with { Score = null, Evidence = null, Reason = "No test report supplied" };
-        await new ReportService(f.Db).SubmitAsync(data.Staff.AccountId,
-            FinalReport(data.Assignment) with { Outcome = null, Assessment = assessment });
+        var error = await Assert.ThrowsAsync<ReportException>(() => new ReportService(f.Db).SubmitAsync(data.Staff.AccountId,
+            FinalReport(data.Assignment) with { Outcome = null, Assessment = assessment }));
+        Assert.Equal("CRITERION_SCORE_REQUIRED", error.Code);
         f.Db.ChangeTracker.Clear();
-        var detail = await new ProjectVerificationService(f.Db, f.Configuration).GetFinalResultAsync(data.Case, f.Owner.Id);
-        Assert.Equal(ProjectVerificationStatus.InsufficientEvidence, detail.Status); Assert.NotNull(detail.FinalizedAt);
-        Assert.Null(Assert.Single(detail.Reports).Assessment!.TotalScore);
-        Assert.Empty(await f.Db.RefundTransactions.ToListAsync());
+        var verification = await f.Db.ProjectVerifications.SingleAsync();
+        Assert.Equal(ProjectVerificationStatus.Pending, verification.Status);
+        Assert.Null(verification.FinalizedAt);
+        Assert.Empty(await f.Db.VerificationReports.ToListAsync());
     }
 
     [Fact]

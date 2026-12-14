@@ -22,7 +22,7 @@ public static class ProjectVerificationMapping
         var reports = verification.Assignments.Where(a => a.Report != null)
             .OrderBy(a => a.Report!.SubmittetAt).ThenBy(a => a.Id)
             .Select(a => ToReportResponse(a.Report!)).ToList();
-        return reports.Count > 0 || verification.Status is ProjectVerificationStatus.Verified or ProjectVerificationStatus.Failed or ProjectVerificationStatus.InsufficientEvidence
+        return reports.Count > 0 || verification.Status is ProjectVerificationStatus.Verified or ProjectVerificationStatus.Failed
             ? new(verification.Status, verification.FinalizedAt, verification.FinalizedByUserId, reports) : null;
     }
 
