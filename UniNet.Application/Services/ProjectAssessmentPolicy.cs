@@ -45,25 +45,23 @@ public static class ProjectAssessmentPolicy
 
         var scores = rubric.Criteria.Select(c => input.Scores!.Single(s => s.Code == c.Code)).Select(s =>
         {
-            Require(s.Score == null || s.Score is >= 0 and <= 100 && decimal.Round(s.Score.Value, 2) == s.Score,
+            Require(s.Score.HasValue, "CRITERION_SCORE_REQUIRED", "Provide a score for each criterion.");
+            Require(s.Score is >= 0 and <= 100 && decimal.Round(s.Score.Value, 2) == s.Score,
                 "INVALID_CRITERION_SCORE", "Scores must be between 0 and 100 with at most two decimal places.");
-            Require(Text(s.Reason, 4000), "INVALID_CRITERION_REASON", "Explain each score or the missing evidence (1–4000 characters).");
-            Require(s.Score == null || Text(s.Evidence, 4000), "CRITERION_EVIDENCE_REQUIRED", "Scored criteria require an evidence reference (1–4000 characters).");
+            Require(Text(s.Reason, 4000), "INVALID_CRITERION_REASON", "Explain each score (1–4000 characters).");
             Require(s.Evidence == null || s.Evidence.Length <= 4000, "INVALID_CRITERION_EVIDENCE", "Evidence references must not exceed 4000 characters.");
             return s with { Reason = s.Reason.Trim(), Evidence = s.Evidence?.Trim() };
         }).ToList();
         var conditions = rubric.Conditions.Select(c => input.Conditions!.Single(g => g.Code == c.Code)).Select(c =>
         {
+            Require(c.Passed.HasValue, "CONDITION_DECISION_REQUIRED", "Mark each mandatory condition as passed or failed.");
             Require(Text(c.Reason, 4000), "INVALID_CONDITION_REASON", "Explain each mandatory condition decision (1–4000 characters).");
             return c with { Reason = c.Reason.Trim() };
         }).ToList();
 
-        // Insufficient evidence takes precedence; do not turn unknowns into failed scores.
-        var insufficient = scores.Any(s => !s.Score.HasValue) || conditions.Any(c => !c.Passed.HasValue);
-        decimal? total = insufficient ? null : scores.Sum(s => s.Score!.Value * rubric.Criteria.Single(c => c.Code == s.Code).Weight / 100m);
-        var outcome = insufficient ? ProjectVerificationStatus.InsufficientEvidence
-            : total >= rubric.PassingScore && conditions.All(c => c.Passed == true)
-                ? ProjectVerificationStatus.Verified : ProjectVerificationStatus.Failed;
+        var total = scores.Sum(s => s.Score!.Value * rubric.Criteria.Single(c => c.Code == s.Code).Weight / 100m);
+        var outcome = total >= rubric.PassingScore && conditions.All(c => c.Passed == true)
+            ? ProjectVerificationStatus.Verified : ProjectVerificationStatus.Failed;
         // Keep the exact weighted total (up to four decimals), including near the pass boundary.
         return new(rubric, scores, conditions, total, outcome);
     }
