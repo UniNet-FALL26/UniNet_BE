@@ -279,7 +279,7 @@ public sealed class AdvertisementService(
     // 5. Admin duyệt tay (Dành cho các bài đã thanh toán nhưng rớt AI)
     public async Task<CampaignResponse> ModerateCampaignAsync(Guid accountId, Guid campaignId, ModerateCampaignRequest request, CancellationToken ct = default)
     {
-        await EnsureAdminAsync(accountId, ct);
+        await EnsureStaffAccessAsync(accountId, ct, allowModerator: true);
 
         var campaign = await db.AdvertisementCampaigns
             .Include(c => c.Package)
@@ -288,7 +288,7 @@ public sealed class AdvertisementService(
             ?? throw NotFound();
 
         Require(campaign.Status == AdCampaignStatus.PendingModeration,
-            "INVALID_STATUS", "Only campaigns in PendingModeration state can be reviewed by Admin.", 409);
+            "INVALID_STATUS", "Only campaigns in PendingModeration state can be reviewed.", 409);
 
         var now = DateTimeOffset.UtcNow;
         if (request.IsApproved)
@@ -494,7 +494,7 @@ public sealed class AdvertisementService(
         int pageSize = 20,
         CancellationToken ct = default)
     {
-        await EnsureAdminAsync(accountId, ct);
+        await EnsureStaffAccessAsync(accountId, ct);
 
         var query = db.RefundTransactions.AsNoTracking()
             .Include(r => r.Transaction)
@@ -524,7 +524,7 @@ public sealed class AdvertisementService(
         ReviewRefundRequest request,
         CancellationToken ct = default)
     {
-        await EnsureAdminAsync(accountId, ct);
+        await EnsureStaffAccessAsync(accountId, ct);
 
         var refund = await db.RefundTransactions
             .Include(r => r.Transaction)
@@ -611,7 +611,7 @@ public sealed class AdvertisementService(
 
     public async Task<CampaignsResponse> ListAllCampaignsAsync(Guid accountId, int page = 1, int pageSize = 20, CancellationToken ct = default)
     {
-        await EnsureAdminAsync(accountId, ct);
+        await EnsureStaffAccessAsync(accountId, ct, allowModerator: true);
 
         var query = db.AdvertisementCampaigns.AsNoTracking()
             .Include(c => c.Package)
@@ -708,13 +708,14 @@ public sealed class AdvertisementService(
         return profile;
     }
 
-    private async Task EnsureAdminAsync(Guid accountId, CancellationToken ct)
+    private async Task EnsureStaffAccessAsync(Guid accountId, CancellationToken ct, bool allowModerator = false)
     {
         var account = await db.Accounts.AsNoTracking().FirstOrDefaultAsync(a => a.Id == accountId, ct)
             ?? throw new AdvertisementException("UNAUTHORIZED", "Account not found.", 401);
 
-        Require(account.Status == AccountStatus.Active && account.Role == AccountRole.Admin,
-            "FORBIDDEN", "Admin access required.", 403);
+        var allowedRole = account.Role == AccountRole.Admin || (allowModerator && account.Role == AccountRole.Moderator);
+        Require(account.Status == AccountStatus.Active && allowedRole,
+            "FORBIDDEN", allowModerator ? "Admin or Moderator access required." : "Admin access required.", 403);
     }
 
     private static void ValidateCampaignFields(string title, string content, string destinationUrl)
