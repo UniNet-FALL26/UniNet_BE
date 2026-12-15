@@ -16,7 +16,9 @@ public sealed partial class ProjectHubService
         var now = DateTimeOffset.UtcNow;
         var today = ProjectDay(now);
         var role = Text(request.SubmitterRole, 150);
+        var specialization = await SpecializationService.ValidateProjectAsync(db, request.SpecializationId, ct);
         var p = new Project { CreatorId = actor.Id, Creator = actor,
+            SpecializationId = specialization?.Id, Specialization = specialization,
             Title = Text(request.Title, 200, true)!, Description = Text(request.Description, 500, true)!,
             LogoUrl = Url(request.LogoUrl), Technologies = JsonSerializer.Serialize(Strings(request.Technologies), Json),
             Status = ProjectStatus.Active, Visibility = ProjectVisibility.Public,
@@ -37,6 +39,12 @@ public sealed partial class ProjectHubService
         var actor = await Actor(accountId, ct);
         var p = await Transaction(async () => {
         var p = await Locked(id, ct); Own(p, actor);
+        await VerificationProjectVersions.PrepareEditAsync(db, id, ct);
+        if (request.SpecializationId.HasValue && request.SpecializationId != p.SpecializationId)
+        {
+            p.Specialization = await SpecializationService.ValidateProjectAsync(db, request.SpecializationId, ct, required: true);
+            p.SpecializationId = p.Specialization!.Id;
+        }
         if (request.Title != null) p.Title = Text(request.Title, 200, true)!;
         if (request.Description != null) p.Description = Text(request.Description, 500, true)!;
         if (request.LogoUrl != null) p.LogoUrl = Url(request.LogoUrl);
@@ -71,6 +79,7 @@ public sealed partial class ProjectHubService
                 "Chỉ thành viên đang tham gia dự án được thêm tài liệu hoặc demo.", 403);
             Require(await db.UploadedFiles.AnyAsync(upload => upload.Url == normalized.Url && upload.OwnerAccountId == accountId, ct),
                 "PROJECT_UPLOAD_FORBIDDEN", "Vui lòng chọn tệp do chính bạn tải lên.", 403);
+            await VerificationProjectVersions.PrepareEditAsync(db, id, ct);
             var details = p.Details ??= new() { ProjectId = p.Id };
             var existing = Read<HubFile[]>(kind == "documents" ? details.Documents : details.Media) ?? [];
             if (existing.Any(item => item.Url == normalized.Url)) return p;
@@ -158,6 +167,7 @@ public sealed partial class ProjectHubService
         var actor = await Actor(accountId, ct);
         var p = await Transaction(async () => {
         var p = await Locked(id, ct); Own(p, actor);
+        await VerificationProjectVersions.PrepareEditAsync(db, id, ct);
         var now = DateTimeOffset.UtcNow;
         p.Status = ProjectStatus.Completed; StampCompletion(p, now); p.UpdatedAt = now;
         await ExpirePending(id, now, ct, applicationsOnly: true);

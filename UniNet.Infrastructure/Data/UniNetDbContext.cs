@@ -843,6 +843,7 @@ public sealed partial class UniNetDbContext(DbContextOptions<UniNetDbContext> op
             e.Property(x => x.AiSummary).HasColumnType("text");
             e.Property(x => x.AiScore).HasPrecision(5, 2);
             e.Property(x => x.AiAdditionalEvidenceJson).HasColumnType("jsonb").IsRequired();
+            e.Property(x => x.ProjectSnapshotJson).HasColumnType("jsonb");
             e.Property(x => x.AssessmentRubricJson).HasColumnType("jsonb")
                 .Metadata.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Throw);
             e.Property(x => x.CancellationReason).HasColumnType("text");

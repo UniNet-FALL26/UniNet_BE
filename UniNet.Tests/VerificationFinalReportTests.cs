@@ -25,7 +25,7 @@ public sealed partial class ProjectVerificationTests
     }
 
     private static SubmitReportRequest FinalReport(Guid assignment, ProjectVerificationStatus outcome = ProjectVerificationStatus.Verified)
-        => new(assignment, "Final assessment", "Reviewed task evidence and meeting", "Recommended next steps", outcome,
+        => new(assignment, "Reviewed task evidence and meeting", "Recommended next steps", outcome,
             AssessmentTestData.Complete(outcome == ProjectVerificationStatus.Verified ? 80 : 40));
 
     [Theory]
@@ -42,7 +42,7 @@ public sealed partial class ProjectVerificationTests
         Assert.Equal(VerificationAssignmentStatus.Completed, a.Status); Assert.NotNull(a.CompletedAt);
         Assert.Equal(data.Case, (await f.Db.VerificationReports.SingleAsync()).ProjectVerificationId);
         Assert.Equal(result.Id, (await service.GetCurrentAsync(data.Assignment, f.Owner.Id)).Id);
-        Assert.Equal(result.Summary, (await service.GetDetailAsync(result.Id, f.Other.Id)).Summary);
+        Assert.Equal(result.Findings, (await service.GetDetailAsync(result.Id, f.Other.Id)).Findings);
         var audit = await f.Db.ReportAuditLogs.SingleAsync(); Assert.Equal("Submitted", audit.Action);
         Assert.DoesNotContain(f.Db.Model.GetEntityTypes(), e => e.ClrType.Name == "VerificationAdminAction");
         var error = await Assert.ThrowsAsync<ReportException>(() => service.SubmitAsync(data.Staff.AccountId, FinalReport(data.Assignment)));

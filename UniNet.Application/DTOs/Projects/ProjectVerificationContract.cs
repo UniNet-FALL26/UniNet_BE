@@ -10,7 +10,8 @@ public record ProjectVerificationResponse(Guid Id, Guid ProjectId, string Projec
     ProjectVerificationStatus Status, DateTimeOffset SubmittedAt, DateTimeOffset? ScheduledStartAt,
     DateTimeOffset? ScheduledEndAt, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     VerificationBookingStatus BookingStatus = VerificationBookingStatus.None, Guid? ReservationId = null,
-    DateTimeOffset? ReservedUntil = null, DateTimeOffset? BookingConfirmedAt = null, DateTimeOffset? AssignmentEligibleAt = null);
+    DateTimeOffset? ReservedUntil = null, DateTimeOffset? BookingConfirmedAt = null, DateTimeOffset? AssignmentEligibleAt = null, VerificationMeetingReminder? MeetingReminder = null);
+public record VerificationMeetingReminder(DateTimeOffset RemindAt, DateTimeOffset StartAt, DateTimeOffset EndAt);
 public record ProjectVerificationsResponse(int Page, int PageSize, int TotalItems, int TotalPages,
     List<ProjectVerificationResponse> Verifications);
 public record VerificationProjectResponse(Guid Id, string Title, string ProjectField, string Description,
@@ -24,12 +25,16 @@ public record VerificationProjectResponse(Guid Id, string Title, string ProjectF
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<ProjectMemberInfo>? Members { get; init; }
+    public DTOs.Projects.HubDetails? Details { get; init; }
+    public string? LogoUrl { get; init; }
+    public string[]? Technologies { get; init; }
+    public DTOs.Projects.HubRecruitment? Recruitment { get; init; }
 }
-public record VerificationReportResponse(Guid Id, Guid AssignmentId, string Summary, string? Findings,
+public record VerificationReportResponse(Guid Id, Guid AssignmentId, string? Findings,
     string? Recommendations, DateTimeOffset SubmittedAt,
-    ProjectVerificationStatus? Outcome = null, ProjectAssessmentResult? Assessment = null);
+    ProjectVerificationStatus? Outcome = null, ProjectAssessmentResult? Assessment = null, Guid? SubmittedByUserId = null);
 public record VerificationAssignmentResponse(Guid Id, Guid AssignedToUserId, VerificationAssignmentStatus Status,
-    DateTimeOffset AssignedAt, VerificationReportResponse? Report);
+    DateTimeOffset AssignedAt, VerificationReportResponse? Report, bool HasReportDraft = false);
 public record VerificationPaymentResponse(Guid TransactionId, Guid PackageId, PaymentStatus Status,
     decimal Amount, DateTimeOffset? PaidAt, List<VerificationRefundResponse> Refunds,
     bool RequiresManualReview = false, string? FailureReason = null);
@@ -43,6 +48,6 @@ public record ProjectVerificationDetailResponse(ProjectVerificationResponse Veri
     DateTimeOffset? MeetingStartAt, DateTimeOffset? MeetingEndAt,
     List<VerificationAssignmentResponse> Assignments, List<VerificationPaymentResponse> Payments,
     VerificationFinalResultResponse? FinalResult, string? CancellationReason, DateTimeOffset? CancelledAt,
-    AssessmentRubric? AssessmentRubric = null);
+    AssessmentRubric? AssessmentRubric = null, DateTimeOffset? ProjectSnapshotCapturedAt = null);
 public record VerificationMeetingSlotResponse(DateTimeOffset StartAt, DateTimeOffset EndAt, int RemainingCapacity);
 public record VerificationMeetingSlotsResponse(string TimeZoneId, List<VerificationMeetingSlotResponse> Slots);

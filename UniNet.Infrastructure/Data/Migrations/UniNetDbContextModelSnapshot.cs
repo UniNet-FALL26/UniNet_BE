@@ -4431,6 +4431,12 @@ namespace UniNet.Infrastructure.Data.Migrations
                     b.Property<string>("AiSummary")
                         .HasColumnType("text");
 
+                    b.Property<DateTimeOffset?>("ProjectSnapshotCapturedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ProjectSnapshotJson")
+                        .HasColumnType("jsonb");
+
                     b.Property<string>("AssessmentRubricJson")
                         .HasColumnType("jsonb");
 

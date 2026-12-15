@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
+using UniNet.Application.Common;
 using UniNet.Application.Interfaces;
 using UniNet.Domain;
 using UniNet.Domain.Entities;
@@ -55,7 +56,7 @@ public sealed class MeetingService(UniNetDbContext db, IConfiguration configurat
             requireJitsiConfiguration: false);
 
     private async Task<VerificationAssignment> GetAuthorizedAsync(Guid assignmentId, Guid accountId,
-        bool verificatorOnly, CancellationToken ct)
+        bool verificatorOnly, CancellationToken ct, bool allowMembers = true)
     {
         var user = await db.UserProfiles.Include(p => p.Account)
             .FirstOrDefaultAsync(p => p.AccountId == accountId, ct)
@@ -65,8 +66,9 @@ public sealed class MeetingService(UniNetDbContext db, IConfiguration configurat
             .Include(a => a.ReplacedBy).FirstOrDefaultAsync(a => a.Id == assignmentId, ct)
             ?? throw new MeetingException("ASSIGNMENT_NOT_FOUND", "Assignment not found.", 404);
         var assigned = user.Account.Role == AccountRole.Assessor && assignment.AssignedToUserId == user.Id;
-        var owner = !verificatorOnly && assignment.ProjectVerification.Project.CreatorId == user.Id;
-        Require(assigned || owner, "FORBIDDEN", "Only the project owner or assigned Assessor can access this meeting.", 403);
+        var participant = !verificatorOnly && (assignment.ProjectVerification.Project.CreatorId == user.Id ||
+            allowMembers && await ProjectMembership.IsEffectiveMemberAsync(db, assignment.ProjectVerification.ProjectId, user.Id, ct));
+        Require(assigned || participant, "FORBIDDEN", "Only active project members or the assigned assessor can access this meeting.", 403);
         try { VerificationMeetingLifecycle.RequireActive(assignment); }
         catch (AssignmentException ex) { throw new MeetingException(ex.Code, ex.Message, ex.Status); }
         var verification = assignment.ProjectVerification;
@@ -103,7 +105,7 @@ public sealed class MeetingService(UniNetDbContext db, IConfiguration configurat
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-            var assignment = await GetAuthorizedAsync(assignmentId, accountId, verificatorOnly, ct);
+            var assignment = await GetAuthorizedAsync(assignmentId, accountId, verificatorOnly, ct, allowMembers: false);
             if (requireJitsiConfiguration) RequireBaseUri();
             action(assignment);
             var result = ToResponse(assignment);

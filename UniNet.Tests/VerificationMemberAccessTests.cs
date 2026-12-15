@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using UniNet.Application;
+using UniNet.Application.DTOs.Projects;
+using UniNet.Application.Services;
 using UniNet.Domain.Entities;
 using UniNet.Domain.Enums;
 using Xunit;
@@ -55,7 +57,7 @@ public sealed partial class ProjectVerificationTests
     [Theory]
     [InlineData("Developer")]
     [InlineData("Leader")]
-    public async Task NonCreatorMemberCannotAccessMeetingEvenWhenLeader(string role)
+    public async Task ActiveMemberCanJoinMeetingButCannotStartIt(string role)
     {
         await using var f = await Fixture.CreateAsync();
         var data = await PrepareMeetingAsync(f);
@@ -65,12 +67,37 @@ public sealed partial class ProjectVerificationTests
             Role = role, Status = ProjectMemberStatus.Active
         });
         await f.Db.SaveChangesAsync();
-        await data.Service.GetOrCreateRoomAsync(data.Assignment, f.Owner.Id);
+        var room = await data.Service.GetOrCreateRoomAsync(data.Assignment, f.Owner.Id);
+        Assert.Equal(room.JoinUrl, (await data.Service.GetAsync(data.Assignment, f.Other.Id)).JoinUrl);
+        Assert.Equal(room.JoinUrl, (await data.Service.JoinAsync(data.Assignment, f.Other.Id)).JoinUrl);
         Assert.Equal("FORBIDDEN", (await Assert.ThrowsAsync<MeetingException>(() =>
-            data.Service.GetAsync(data.Assignment, f.Other.Id))).Code);
-        Assert.Equal("FORBIDDEN", (await Assert.ThrowsAsync<MeetingException>(() =>
-            data.Service.GetOrCreateRoomAsync(data.Assignment, f.Other.Id))).Code);
-        Assert.Equal("FORBIDDEN", (await Assert.ThrowsAsync<MeetingException>(() =>
-            data.Service.JoinAsync(data.Assignment, f.Other.Id))).Code);
+            data.Service.StartAsync(data.Assignment, f.Other.Id))).Code);
+    }
+
+    [Fact]
+    public async Task ProjectVersionRemainsPinnedAfterEditsAndReportDraftIsVisibleToStudents()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var data = await PrepareFinalReportAsync(f);
+        var hub = new ProjectHubService(f.Db);
+        var update = new UpdateHubProjectRequest { Title = "Updated project" };
+        var locked = await Assert.ThrowsAsync<ProjectException>(() => hub.UpdateAsync(f.Project.Id, f.Owner.Id, update, default));
+        Assert.Equal("PROJECT_VERIFICATION_IN_PROGRESS", locked.Code);
+
+        var reports = new ReportService(f.Db);
+        await reports.SaveDraftAsync(data.Staff.AccountId, data.Assignment, new(Findings: "Draft work"));
+        var detail = await f.Service.GetDetailAsync(data.Case, f.Owner.Id);
+        Assert.True(Assert.Single(detail.Assignments).HasReportDraft);
+        Assert.Equal("Draft work", (await reports.GetDraftAsync(f.Owner.Id, data.Assignment)).Draft.Findings);
+
+        await reports.SubmitAsync(data.Staff.AccountId, FinalReport(data.Assignment));
+        var edited = await hub.UpdateAsync(f.Project.Id, f.Owner.Id, update, default);
+        Assert.Equal(update.Title, edited.Title);
+        Assert.Equal((short)ProjectStatus.Completed, edited.Status);
+        f.Db.ChangeTracker.Clear();
+        var assignment = await new AssignmentService(f.Db).GetDetailAsync(data.Assignment, data.Staff.AccountId);
+        Assert.Equal(detail.Project.Title, assignment.Project.Title);
+        Assert.Equal(detail.ProjectSnapshotCapturedAt, assignment.ProjectSnapshotCapturedAt);
+        Assert.Equal(detail.Project.Title, (await f.Service.GetDetailAsync(data.Case, f.Owner.Id)).Project.Title);
     }
 }

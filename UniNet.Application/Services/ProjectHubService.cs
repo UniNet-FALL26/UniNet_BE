@@ -13,7 +13,7 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private IQueryable<Project> Projects() => db.Projects.Include(p => p.Creator)
-        .Include(p => p.Details).Include(p => p.Members).ThenInclude(m => m.User).AsSplitQuery();
+        .Include(p => p.Specialization).Include(p => p.Details).Include(p => p.Members).ThenInclude(m => m.User).AsSplitQuery();
 
     private async Task<UserProfile> Actor(Guid accountId, CancellationToken ct) =>
         await db.UserProfiles.Include(u => u.Account).SingleOrDefaultAsync(u => u.AccountId == accountId &&
@@ -120,7 +120,7 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
             r == null ? null : new(r.Id, r.Description, Positions(r.Positions), r.Deadline, (short)r.Status, r.PublishedAt),
             p.Members.OrderBy(m => m.JoinedAt).ThenBy(m => m.Id).Select(m => new HubMember(m.Id, m.UserId,
                 m.User.FullName, m.User.AvatarUrl, m.Role, m.PositionId, (short)m.Status, m.JoinedAt)).ToArray(),
-            review == null ? null : new(review.Challenges, review.LessonsLearned), p.ChatRoomId, p.CreatedAt, p.UpdatedAt);
+            review == null ? null : new(review.Challenges, review.LessonsLearned), p.ChatRoomId, p.CreatedAt, p.UpdatedAt, SpecializationMapping.ToResponse(p.Specialization));
     }
 
     private static T? Read<T>(string? value)

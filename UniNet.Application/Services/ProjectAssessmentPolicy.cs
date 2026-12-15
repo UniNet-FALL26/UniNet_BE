@@ -6,22 +6,20 @@ namespace UniNet.Application.Services;
 public static class ProjectAssessmentPolicy
 {
     // Published versions are immutable. Add a new version instead of editing this definition.
-    public static AssessmentRubric Current => new("UAS-SOFTWARE-PROJECT", "1.0", 65m,
+    public static AssessmentRubric Current => new("UAS-SOFTWARE-PROJECT", "2.0", 65m,
     [
-        new("requirements", "Vấn đề và yêu cầu", 10),
-        new("architecture", "Kiến trúc và thiết kế", 15),
-        new("code_quality", "Chất lượng mã nguồn", 20),
-        new("functionality", "Chức năng và hoàn thiện", 20),
-        new("testing", "Kiểm thử và độ tin cậy", 15),
-        new("security", "Bảo mật và dữ liệu", 10),
-        new("documentation", "Tài liệu và triển khai", 5),
-        new("applicability", "Tính ứng dụng", 5)
+        new("requirements", "Vấn đề và yêu cầu", 12.5m),
+        new("architecture", "Kiến trúc và thiết kế", 18.75m),
+        new("functionality", "Chức năng và hoàn thiện", 25m),
+        new("testing", "Kiểm thử và độ tin cậy", 18.75m),
+        new("security", "Bảo mật và dữ liệu", 12.5m),
+        new("documentation", "Tài liệu và triển khai", 6.25m),
+        new("applicability", "Tính ứng dụng", 6.25m)
     ],
     [
         new("reviewable_evidence", "Có demo, sản phẩm hoặc tài liệu đủ để kiểm tra và có quyền chia sẻ cho mục đích đánh giá"),
         new("core_functions", "Kiểm tra được các chức năng chính trong phạm vi công bố"),
-        new("no_serious_fabrication", "Không có bằng chứng giả mạo nghiêm trọng"),
-        new("no_concealed_critical_vulnerabilities", "Không che giấu lỗ hổng nghiêm trọng đã xác nhận trong phạm vi đánh giá")
+        new("no_copyright_violation", "Không có dấu hiệu vi phạm bản quyền")
     ]);
 
     public static string CurrentSnapshot() => JsonSerializer.Serialize(Current);
@@ -62,7 +60,7 @@ public static class ProjectAssessmentPolicy
         var total = scores.Sum(s => s.Score!.Value * rubric.Criteria.Single(c => c.Code == s.Code).Weight / 100m);
         var outcome = total >= rubric.PassingScore && conditions.All(c => c.Passed == true)
             ? ProjectVerificationStatus.Verified : ProjectVerificationStatus.Failed;
-        // Keep the exact weighted total (up to four decimals), including near the pass boundary.
+        // Keep the exact weighted total, including near the pass boundary.
         return new(rubric, scores, conditions, total, outcome);
     }
 
