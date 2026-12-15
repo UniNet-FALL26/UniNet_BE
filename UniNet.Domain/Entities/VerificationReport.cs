@@ -16,7 +16,7 @@ namespace UniNet.Domain.Entities
         // Frozen rubric, criterion scores, mandatory checks and computed outcome.
         public string? AssessmentJson { get; set; }
         public VerificationAssignment VerificationAssignment { get; set; } = null!;
-        public string Summary { get; set; } = null!;
+        public string Summary { get; set; } = string.Empty;
         public string? Findings { get; set; }
         public string? Recommendations { get; set; }
         public ProjectVerificationStatus? Outcome { get; set; }

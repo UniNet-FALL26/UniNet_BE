@@ -100,8 +100,24 @@ public sealed partial class ProjectVerificationTests
         var id = (await f.CreateVerificationAsync()).Verification.Id;
         Assert.Equal(specialization.Id, (await f.Service.GetDetailAsync(id, f.Owner.Id)).Project.Specialization!.Id);
         var anotherId = (await service.ListAsync()).Last().Id;
-        await AssertProjectError("SPECIALIZATION_LOCKED", () => service.SetProjectAsync(f.Other.Id, f.Project.Id,
+        await AssertProjectError("PROJECT_VERIFICATION_IN_PROGRESS", () => service.SetProjectAsync(f.Other.Id, f.Project.Id,
             new(anotherId), default));
+    }
+
+    [Fact]
+    public async Task ProjectHubStoresSpecializationOnCreation()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var specialization = (await new SpecializationService(f.Db).ListAsync()).First();
+        var hub = new ProjectHubService(f.Db);
+        var project = await hub.CreateAsync(f.Owner.Id, new()
+        {
+            Title = "Project with specialization", Description = "Project description",
+            SpecializationId = specialization.Id
+        }, default);
+        Assert.Equal(specialization.Id, project.Specialization!.Id);
+        Assert.Equal(specialization.Id, await f.Db.Projects.Where(p => p.Id == project.Id)
+            .Select(p => p.SpecializationId).SingleAsync());
     }
 
     [Fact]

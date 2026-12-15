@@ -53,8 +53,8 @@ public sealed partial class VerificationReservationPostgresTests
             });
             await db.SaveChangesAsync();
             var service = new ReportService(db);
-            await service.SaveDraftAsync(assessorAccountId, assignmentId, new(Summary: "First draft"));
-            await service.SaveDraftAsync(assessorAccountId, assignmentId, new(Summary: "Updated draft"));
+            await service.SaveDraftAsync(assessorAccountId, assignmentId, new(Findings: "First draft"));
+            await service.SaveDraftAsync(assessorAccountId, assignmentId, new(Findings: "Updated draft"));
             Assert.Empty(await db.VerificationReports.ToListAsync());
             Assert.Empty(await db.ReportAuditLogs.ToListAsync());
         }
@@ -62,19 +62,19 @@ public sealed partial class VerificationReservationPostgresTests
         {
             var service = new ReportService(db);
             var draft = await service.GetDraftAsync(assessorAccountId, assignmentId);
-            Assert.Equal("Updated draft", draft.Draft.Summary);
+            Assert.Equal("Updated draft", draft.Draft.Findings);
             var verification = await db.ProjectVerifications.SingleAsync(v => v.Id == store.First);
             Assert.Equal(ProjectVerificationStatus.Pending, verification.Status);
             verification.MeetingStartAt = DateTimeOffset.UtcNow.AddHours(-2);
             verification.MeetingEndAt = DateTimeOffset.UtcNow.AddHours(-1);
             await db.SaveChangesAsync();
-            await service.SubmitAsync(assessorAccountId, new(assignmentId, "Final report", "Findings",
+            await service.SubmitAsync(assessorAccountId, new(assignmentId, "Final report",
                 "Recommendations", Assessment: AssessmentTestData.Complete()));
         }
         await using var check = store.Open();
         Assert.Null(await check.VerificationAssignments.Where(a => a.Id == assignmentId)
             .Select(a => a.ReportDraftJson).SingleAsync());
-        Assert.Equal("Final report", (await check.VerificationReports.SingleAsync()).Summary);
+        Assert.Equal("Final report", (await check.VerificationReports.SingleAsync()).Findings);
     }
 
     private static async Task ConcurrentReportsAsync(bool differentAssignments)
@@ -100,7 +100,7 @@ public sealed partial class VerificationReservationPostgresTests
             await using var db = store.Open(barrier);
             try
             {
-                await new ReportService(db).SubmitAsync(actorId, new(assignment, "Final report", "Reviewed findings", "Recommendations", ProjectVerificationStatus.Verified,
+                await new ReportService(db).SubmitAsync(actorId, new(assignment, "Reviewed findings", "Recommendations", ProjectVerificationStatus.Verified,
                     AssessmentTestData.Complete()));
                 return true;
             }

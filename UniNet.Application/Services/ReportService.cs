@@ -2,6 +2,7 @@ using System.Data;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using UniNet.Application.Common;
 using UniNet.Application.Interfaces;
 using UniNet.Domain;
 using UniNet.Domain.Entities;
@@ -27,11 +28,22 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
 
     public async Task<ReportDraftResponse> GetDraftAsync(Guid accountId, Guid assignmentId, CancellationToken ct = default)
     {
-        var assignment = await GetEditableAssignmentAsync(accountId, assignmentId, ct);
-        var json = assignment.ReportDraftJson
-            ?? throw new ReportException("REPORT_DRAFT_NOT_FOUND", "Report draft not found.", 404);
-        return JsonSerializer.Deserialize<ReportDraftResponse>(json)!;
+        var actor = await ActorAsync(accountId, false, ct);
+        var assignment = await db.VerificationAssignments.AsNoTracking()
+            .Include(a => a.ProjectVerification)
+            .FirstOrDefaultAsync(a => a.Id == assignmentId, ct)
+            ?? throw new ReportException("ASSIGNMENT_NOT_FOUND", "Assignment not found.", 404);
+        await AuthorizeReadAsync(assignment, actor, ct);
+        if (!HasReadableDraft(assignment, assignment.ProjectVerification))
+            throw new ReportException("REPORT_DRAFT_NOT_FOUND", "Report draft not found.", 404);
+
+        return JsonSerializer.Deserialize<ReportDraftResponse>(assignment.ReportDraftJson!)!;
     }
+
+    internal static bool HasReadableDraft(VerificationAssignment assignment, ProjectVerification verification) =>
+        assignment.ReportDraftJson != null && assignment.ReplacedAt == null &&
+        assignment.Status is VerificationAssignmentStatus.Assigned or VerificationAssignmentStatus.Overdue &&
+        verification.Status == ProjectVerificationStatus.Pending && verification.FinalizedAt == null;
 
     public Task<ReportResponse> SubmitAsync(Guid accountId, SubmitReportRequest request,
         CancellationToken ct = default) => MutateAsync(async () =>
@@ -43,17 +55,24 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
             "MEETING_NOT_STARTED", "The meeting must start before submitting a report.", 409);
         Require(!await db.VerificationReports.AnyAsync(r => r.VerificationAssignment.ProjectVerificationId == verification.Id, ct),
             "REPORT_EXISTS", "This case already has its final report.", 409);
-        Validate(request.Summary, request.Findings, request.Recommendations);
+        Validate(request.Findings, request.Recommendations);
         var rubric = ProjectAssessmentPolicy.ReadRubric(verification.AssessmentRubricJson)
             ?? throw new ReportException("RUBRIC_NOT_ASSIGNED", "This case needs a rubric assigned by migration before assessment.", 409);
         var assessment = ProjectAssessmentPolicy.Evaluate(rubric, request.Assessment);
         Require(!request.Outcome.HasValue || request.Outcome == assessment.Outcome,
             "REPORT_OUTCOME_MISMATCH", "Outcome is calculated by the server from scores and mandatory conditions.");
         var now = DateTimeOffset.UtcNow;
+        if (verification.ProjectSnapshotJson == null)
+        {
+            var project = await VerificationProjectVersions.Projects(db).AsNoTracking()
+                .SingleAsync(p => p.Id == verification.ProjectId, ct);
+            verification.ProjectSnapshotJson = await VerificationProjectVersions.CaptureAsync(db, project, ct);
+            verification.ProjectSnapshotCapturedAt = now;
+        }
         var report = new VerificationReport
         {
             Id = Guid.NewGuid(), AssignmentId = assignment.Id, ProjectVerificationId = verification.Id, VerificationAssignment = assignment,
-            Summary = request.Summary.Trim(), Findings = request.Findings.Trim(),
+            Findings = request.Findings.Trim(),
             Recommendations = request.Recommendations.Trim(), Outcome = assessment.Outcome,
             AssessmentJson = JsonSerializer.Serialize(assessment),
             SubmittedByUserId = actor.Id, SubmittetAt = now, CreatedAt = now, UpdatedAt = now
@@ -82,7 +101,7 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
         var actor = await ActorAsync(accountId, false, ct);
         var report = await Reports().AsNoTracking().FirstOrDefaultAsync(r => r.AssignmentId == assignmentId, ct)
             ?? throw NotFound();
-        AuthorizeRead(report.VerificationAssignment, actor);
+        await AuthorizeReadAsync(report.VerificationAssignment, actor, ct);
         return ReportMapping.ToResponse(report);
     }
 
@@ -90,7 +109,7 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
     {
         var actor = await ActorAsync(accountId, false, ct);
         var report = await Reports().AsNoTracking().FirstOrDefaultAsync(r => r.Id == reportId, ct) ?? throw NotFound();
-        AuthorizeRead(report.VerificationAssignment, actor);
+        await AuthorizeReadAsync(report.VerificationAssignment, actor, ct);
         return ReportMapping.ToResponse(report);
     }
 
@@ -133,16 +152,14 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
         return actor;
     }
 
-    private static void AuthorizeRead(VerificationAssignment a, UserProfile actor) => Require(
+    private async Task AuthorizeReadAsync(VerificationAssignment a, UserProfile actor, CancellationToken ct) => Require(
         actor.Account.Role == AccountRole.Admin ||
         actor.Account.Role == AccountRole.Assessor && a.AssignedToUserId == actor.Id ||
-        (actor.Account.Role is AccountRole.Student or AccountRole.Partner) && a.ProjectVerification.Project.CreatorId == actor.Id,
+        (actor.Account.Role is AccountRole.Student or AccountRole.Partner) && await ProjectMembership.IsEffectiveMemberAsync(db, a.ProjectVerification.ProjectId, actor.Id, ct),
         "FORBIDDEN", "You cannot access this report.", 403);
 
-    private static void Validate(string summary, string findings, string recommendations)
+    private static void Validate(string findings, string recommendations)
     {
-        Require(!string.IsNullOrWhiteSpace(summary) && summary.Trim().Length <= 10000,
-            "INVALID_SUMMARY", "Summary must contain 1 to 10000 characters.");
         Require(!string.IsNullOrWhiteSpace(findings) && findings.Trim().Length <= 30000,
             "INVALID_FINDINGS", "Findings must contain 1 to 30000 characters.");
         Require(!string.IsNullOrWhiteSpace(recommendations) && recommendations.Trim().Length <= 10000,

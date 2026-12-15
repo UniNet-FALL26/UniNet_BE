@@ -13,6 +13,8 @@ namespace UniNet.Domain.Entities
         public Guid ProjectId { get; set; }
         // Immutable rubric snapshot for this case. Null only on historical cases.
         public string? AssessmentRubricJson { get; set; }
+        public string? ProjectSnapshotJson { get; set; }
+        public DateTimeOffset? ProjectSnapshotCapturedAt { get; set; }
         public Guid RequestByUserId { get; set; }
         public ProjectVerificationStatus Status { get; set; }
         public string? AiSummary { get; set; }

@@ -37,6 +37,8 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
         {
             Id = Guid.NewGuid(), ProjectId = project.Id, Project = project,
             AssessmentRubricJson = ProjectAssessmentPolicy.CurrentSnapshot(),
+            ProjectSnapshotJson = await VerificationProjectVersions.CaptureAsync(db, project, ct),
+            ProjectSnapshotCapturedAt = now,
             RequestByUserId = leader.Id, RequestByUser = leader, PackageId = package.Id, Package = package,
             Status = ProjectVerificationStatus.Pending, SubmittedAt = now, CreatedAt = now, UpdatedAt = now
         };
@@ -178,7 +180,7 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
     }
     private async Task<Project> GetOwnedProjectAsync(Guid projectId, Guid profileId, CancellationToken ct)
     {
-        var project = await db.Projects.Include(p => p.Creator).FirstOrDefaultAsync(p => p.Id == projectId, ct)
+        var project = await VerificationProjectVersions.Projects(db).FirstOrDefaultAsync(p => p.Id == projectId, ct)
             ?? throw new ProjectVerificationException("PROJECT_NOT_FOUND", "Project not found.", 404);
         Require(project.CreatorId == profileId, "FORBIDDEN", "Only the project record owner can access its verifications.", 403);
         return project;
@@ -189,6 +191,7 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
     {
         var profile = await GetActiveProfileAsync(accountId, ct);
         IQueryable<ProjectVerification> query = db.ProjectVerifications.Include(v => v.Project).ThenInclude(p => p.Creator)
+            .Include(v => v.Project).ThenInclude(p => p.Specialization)
             .Include(v => v.Assignments).ThenInclude(a => a.Report)
 
             .Include(v => v.Transactions)

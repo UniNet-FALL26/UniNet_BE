@@ -47,7 +47,7 @@ public sealed record HubProject(Guid Id, string Title, string? LogoUrl, string D
     string[] Technologies, short Status, short Visibility,
     bool IsOwner, bool IsMember, HubPerson Creator, HubDetails Details, HubRecruitment? Recruitment,
     HubMember[] Members, HubPersonalReview? MyReview, Guid? ChatRoomId,
-    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, SpecializationResponse? Specialization = null);
 public sealed record HubPage(HubProject[] Items, int Total, int Page, int PageSize);
 public sealed record HubRequest(Guid Id, Guid ProjectId, string ProjectTitle, Guid UserId,
     string FullName, string? AvatarUrl, short RequestType, Guid? InviterId, string? PositionId,
@@ -63,6 +63,7 @@ public sealed record CreateHubProjectRequest
     public short Status { get; init; } = 1;
     public short Visibility { get; init; }
     public string? SubmitterRole { get; init; }
+    public Guid? SpecializationId { get; init; }
 }
 public sealed record UpdateHubProjectRequest
 {
@@ -75,6 +76,7 @@ public sealed record UpdateHubProjectRequest
     public short? Visibility { get; init; }
     public HubDetails? Details { get; init; }
     public HubTimeline? Timeline { get; init; }
+    public Guid? SpecializationId { get; init; }
 }
 public sealed record HubTimeline(DateOnly? StartDate, DateOnly? ActualEndDate);
 public sealed record SaveHubRecruitmentRequest

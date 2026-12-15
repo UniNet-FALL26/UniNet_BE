@@ -265,6 +265,21 @@ public sealed class ProjectService(UniNetDbContext db,
     // ============ UPDATE PROJECT ============
     public async Task<ProjectDetailResponse> UpdateProjectAsync(Guid projectId, Guid userId, UpdateProjectRequest request, CancellationToken ct)
     {
+        try
+        {
+            await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            var response = await UpdateProjectCoreAsync(projectId, userId, request, ct);
+            await transaction.CommitAsync(ct);
+            return response;
+        }
+        catch (Exception ex) when (DatabaseWriteConflicts.IsWriteConflict(ex))
+        {
+            throw new ProjectException("PROJECT_CONFLICT", "Dự án vừa thay đổi. Hãy tải lại và thử lại.", 409);
+        }
+    }
+
+    private async Task<ProjectDetailResponse> UpdateProjectCoreAsync(Guid projectId, Guid userId, UpdateProjectRequest request, CancellationToken ct)
+    {
         var project = await db.Projects
             .Include(p => p.Creator)
 
@@ -279,14 +294,13 @@ public sealed class ProjectService(UniNetDbContext db,
         Require(userProfile != null, "PROFILE_NOT_FOUND", "User profile not found.", 404);
         Require(project.CreatorId == userProfile.Id, "UNAUTHORIZED", "Only the project creator can update it.", 403);
 
-        Require(project.Status is ProjectStatus.Pending or ProjectStatus.Rejected ||
+        await VerificationProjectVersions.PrepareEditAsync(db, projectId, ct);
+        Require(project.Status is ProjectStatus.Pending or ProjectStatus.Rejected or ProjectStatus.Completed ||
                 (project.Status == ProjectStatus.Active && project.RecruitmentStatus == RecruitmentStatus.Open),
-            "INVALID_PROJECT_STATE", "Only projects with Pending, Rejected, or Active (with open recruitment) status can be updated.", 400);
+            "INVALID_PROJECT_STATE", "Only completed, pending, rejected, or actively recruiting projects can be updated.", 400);
 
         if (request.SpecializationId.HasValue && request.SpecializationId != project.SpecializationId)
         {
-            Require(!await db.ProjectVerifications.AnyAsync(v => v.ProjectId == projectId, ct),
-                "SPECIALIZATION_LOCKED", "Specialization cannot change after a verification request exists.", 409);
             var specialization = await SpecializationService.ValidateProjectAsync(db, request.SpecializationId, ct, required: true);
             project.SpecializationId = specialization!.Id;
             project.Specialization = specialization;
@@ -318,7 +332,7 @@ public sealed class ProjectService(UniNetDbContext db,
         }
 
 
-        project.Status = ProjectStatus.Active;
+        if (project.Status != ProjectStatus.Completed) project.Status = ProjectStatus.Active;
         project.UpdatedAt = DateTimeOffset.UtcNow;
         var memberAccountIds = await db.ProjectMembers.Where(m => m.ProjectId == projectId && m.Status == ProjectMemberStatus.Active)
             .Select(m => m.User.AccountId).ToArrayAsync(ct);

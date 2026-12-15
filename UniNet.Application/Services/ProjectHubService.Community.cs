@@ -41,6 +41,7 @@ public sealed partial class ProjectHubService
             "INVALID_RECRUITMENT_DEADLINE", "Hạn tuyển thành viên phải ở tương lai.");
         await Transaction(async () => {
             var p = await Locked(id, ct); Own(p, actor);
+            await VerificationProjectVersions.PrepareEditAsync(db, id, ct);
             Require(request.Status != 1 || p.Status is ProjectStatus.Pending or ProjectStatus.Active,
                 "PROJECT_COMPLETED", "Chỉ dự án chưa bắt đầu hoặc đang thực hiện mới được mở tuyển.", 409);
             var stableIds = positions.Select(x => x.Id).ToArray();
@@ -265,6 +266,7 @@ public sealed partial class ProjectHubService
             Require(request.Status is null or (short)ProjectMemberStatus.Active,
                 "PROJECT_HUB_MEMBER_REMOVAL_DISABLED", "Project Hub không cho phép rời dự án hoặc loại thành viên.", 409);
             Own(p, actor);
+            await VerificationProjectVersions.PrepareEditAsync(db, id, ct);
             var member = await db.ProjectMembers.SingleOrDefaultAsync(m => m.ProjectId == id && m.UserId == userId, ct)
                 ?? throw new ProjectException("MEMBER_NOT_FOUND", "Không tìm thấy thành viên.", 404);
             Require(!request.Status.HasValue || member.Status == ProjectMemberStatus.Active,

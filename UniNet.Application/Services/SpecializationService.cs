@@ -141,10 +141,8 @@ public sealed class SpecializationService(UniNetDbContext db)
             if (actor.Role != AccountRole.Admin && project.CreatorId != actor.ProfileId)
                 throw new ProjectException("FORBIDDEN", "Only the project creator or an authorized admin can update its specialization.", 403);
 
-            // Allow backfilling unclassified legacy projects, but do not reclassify existing cases.
-            if (project.SpecializationId.HasValue && project.SpecializationId != request.SpecializationId &&
-                await db.ProjectVerifications.AnyAsync(v => v.ProjectId == projectId, ct))
-                throw new ProjectException("SPECIALIZATION_LOCKED", "Specialization cannot change after a verification request exists.", 409);
+            if (project.SpecializationId != request.SpecializationId)
+                await VerificationProjectVersions.PrepareEditAsync(db, projectId, ct);
             var item = await ValidateProjectAsync(db, request.SpecializationId, ct, required: true);
             project.SpecializationId = item!.Id; project.Specialization = item; project.UpdatedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(ct);

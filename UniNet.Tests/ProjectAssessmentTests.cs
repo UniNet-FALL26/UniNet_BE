@@ -12,7 +12,7 @@ namespace UniNet.Tests;
 
 internal static class AssessmentTestData
 {
-    internal static ProjectAssessmentInput Complete(decimal score = 80) => new("1.0",
+    internal static ProjectAssessmentInput Complete(decimal score = 80) => new(ProjectAssessmentPolicy.Current.Version,
         ProjectAssessmentPolicy.Current.Criteria.Select(c => new CriterionScoreInput(c.Code, score,
             "Reviewed against published requirements")).ToList(),
         ProjectAssessmentPolicy.Current.Conditions.Select(c => new ConditionCheckInput(c.Code, true, "Checked during review")).ToList());
@@ -35,19 +35,19 @@ public sealed class ProjectAssessmentTests
     public void AppliesWeightsAndDoesNotPassByRounding()
     {
         var input = AssessmentTestData.Complete(65);
-        input.Scores[6] = input.Scores[6] with { Score = 64.99m };
+        input.Scores[^1] = input.Scores[^1] with { Score = 64.99m };
         var result = ProjectAssessmentPolicy.Evaluate(ProjectAssessmentPolicy.Current, input);
-        Assert.Equal(64.9995m, result.TotalScore); Assert.Equal(ProjectVerificationStatus.Failed, result.Outcome);
+        Assert.Equal(64.999375m, result.TotalScore); Assert.Equal(ProjectVerificationStatus.Failed, result.Outcome);
         input = AssessmentTestData.Complete(0);
         input.Scores[2] = input.Scores[2] with { Score = 100 };
-        Assert.Equal(20m, ProjectAssessmentPolicy.Evaluate(ProjectAssessmentPolicy.Current, input).TotalScore);
+        Assert.Equal(25m, ProjectAssessmentPolicy.Evaluate(ProjectAssessmentPolicy.Current, input).TotalScore);
     }
 
     [Fact]
     public void HighScoreCannotOverrideMandatoryFailure()
     {
         var input = AssessmentTestData.Complete(100);
-        input.Conditions[2] = input.Conditions[2] with { Passed = false, Reason = "Confirmed fabricated evidence" };
+        input.Conditions[2] = input.Conditions[2] with { Passed = false, Reason = "Copyright violation indicated by evidence" };
         var result = ProjectAssessmentPolicy.Evaluate(ProjectAssessmentPolicy.Current, input);
         Assert.Equal(100m, result.TotalScore); Assert.Equal(ProjectVerificationStatus.Failed, result.Outcome);
     }
@@ -89,7 +89,7 @@ public sealed class ProjectAssessmentTests
             case "evidence": input.Scores[0] = input.Scores[0] with { Evidence = new string('x', 4001) }; break;
             case "condition": input.Conditions[0] = input.Conditions[1]; break;
             case "conditionReason": input.Conditions[0] = input.Conditions[0] with { Reason = " " }; break;
-            case "version": input = input with { RubricVersion = "2.0" }; break;
+            case "version": input = input with { RubricVersion = "1.0" }; break;
         }
         Assert.Equal(code, Assert.Throws<ReportException>(() => ProjectAssessmentPolicy.Evaluate(ProjectAssessmentPolicy.Current, input)).Code);
     }
@@ -120,7 +120,7 @@ public sealed class ProjectAssessmentTests
         var start = backfill.IndexOf("'{", StringComparison.Ordinal) + 1;
         var end = backfill.IndexOf("'::jsonb", start, StringComparison.Ordinal);
         var pinned = ProjectAssessmentPolicy.ReadRubric(backfill[start..end]);
-        Assert.Equal(JsonSerializer.Serialize(ProjectAssessmentPolicy.Current), JsonSerializer.Serialize(pinned));
+        Assert.Equal("1.0", pinned!.Version);
         Assert.Contains("v.\"Status\" = 0 AND v.\"FinalizedAt\" IS NULL", backfill);
         Assert.Contains("NOT EXISTS", backfill);
         Assert.DoesNotContain("UPDATE \"VerificationReports\"", backfill);
@@ -135,7 +135,7 @@ public sealed partial class ProjectVerificationTests
     [Fact]
     public async Task AssessmentSurvivesReloadAndAllReportMappings()
     {
-        await using var f = await Fixture.CreateAsync(); var data = await PrepareFinalReportAsync(f);
+        await using var f = await Fixture.CreateAsync();
         var project = await f.Db.Projects.SingleAsync();
         project.Details = new()
         {
@@ -144,17 +144,18 @@ public sealed partial class ProjectVerificationTests
             Media = """[{"url":"https://files.example.test/demo.mp4","name":"demo.mp4","type":"video"}]"""
         };
         await f.Db.SaveChangesAsync();
+        var data = await PrepareFinalReportAsync(f);
         var request = FinalReport(data.Assignment) with { Outcome = null };
         var result = await new ReportService(f.Db).SubmitAsync(data.Staff.AccountId, request);
         f.Db.ChangeTracker.Clear();
         var detail = await new ReportService(f.Db).GetDetailAsync(result.Id, f.Owner.Id);
-        Assert.Equal(80m, detail.Assessment!.TotalScore); Assert.Equal("1.0", detail.Assessment.Rubric.Version);
-        Assert.Equal(8, detail.Assessment.Scores.Count); Assert.Equal(4, detail.Assessment.Conditions.Count);
+        Assert.Equal(80m, detail.Assessment!.TotalScore); Assert.Equal("2.0", detail.Assessment.Rubric.Version);
+        Assert.Equal(7, detail.Assessment.Scores.Count); Assert.Equal(3, detail.Assessment.Conditions.Count);
         var ownerDetail = await new ProjectVerificationService(f.Db, f.Configuration).GetDetailAsync(data.Case, f.Owner.Id);
-        Assert.Equal("1.0", ownerDetail.AssessmentRubric!.Version);
+        Assert.Equal("2.0", ownerDetail.AssessmentRubric!.Version);
         Assert.Equal(80m, Assert.Single(ownerDetail.FinalResult!.Reports).Assessment!.TotalScore);
         var assignment = await new AssignmentService(f.Db, f.Configuration).GetDetailAsync(data.Assignment, data.Staff.AccountId);
-        Assert.Equal("1.0", assignment.AssessmentRubric!.Version);
+        Assert.Equal("2.0", assignment.AssessmentRubric!.Version);
         Assert.Equal(80m, assignment.Report!.Assessment!.TotalScore);
         Assert.Equal("Implementation details", assignment.Project.Details!.Description);
         Assert.Equal("https://files.example.test/spec.pdf", Assert.Single(assignment.Project.Details.Documents).Url);

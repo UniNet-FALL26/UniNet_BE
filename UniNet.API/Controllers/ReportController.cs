@@ -19,7 +19,7 @@ public sealed class ReportController(IReportService reports) : ControllerBase
     public Task<ReportDraftResponse> SaveDraft(Guid assignmentId, [FromBody] SaveReportDraftRequest request, CancellationToken ct)
         => reports.SaveDraftAsync(AccountId, assignmentId, request, ct);
 
-    [HttpGet("api/reports/assignments/{assignmentId:guid}/draft"), Authorize(Roles = "Assessor")]
+    [HttpGet("api/reports/assignments/{assignmentId:guid}/draft"), Authorize(Roles = "Assessor,Student,Partner,Admin")]
     public Task<ReportDraftResponse> GetDraft(Guid assignmentId, CancellationToken ct)
         => reports.GetDraftAsync(AccountId, assignmentId, ct);
 
