@@ -136,6 +136,7 @@ public sealed class AssessorActivationService(
             Profile = new UserProfile
             {
                 FullName = row.FullName, Nickname = row.FullName[..Math.Min(row.FullName.Length, 100)],
+                IsVerified = true,
                 CreatedAt = now, UpdatedAt = now
             }
         };

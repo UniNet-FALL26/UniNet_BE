@@ -110,12 +110,18 @@ public sealed class AuthTests
         {
             var admin = new Account { Email = "role-admin@auth.test", Role = AccountRole.Admin };
             db.Add(admin); await db.SaveChangesAsync();
-            foreach (var role in new[] { AccountRole.Assessor, AccountRole.Verifier, AccountRole.Moderator, AccountRole.Accountant })
+            foreach (var role in new[] { AccountRole.Verifier, AccountRole.Moderator, AccountRole.Accountant })
             {
                 var created = await auth.CreateStaffAccount(admin.Id, new(role.ToString(), $"{role}@auth.test", "Password123", "Password123", role), default);
                 Assert.Equal(role, created.Role);
+                Assert.True(created.Profile!.IsVerified);
+                Assert.False(created.EmailVerified);
                 await Assert.ThrowsAsync<AuthException>(() => auth.CreateStaffAccount(created.Id, new("Other staff", $"other-{role}@auth.test", "Password123", "Password123", AccountRole.Accountant), default));
             }
+            var assessorError = await Assert.ThrowsAsync<AuthException>(() => auth.CreateStaffAccount(admin.Id,
+                new("Assessor", "assessor@auth.test", "Password123", "Password123", AccountRole.Assessor), default));
+            Assert.Equal("INVALID_ROLE", assessorError.Code);
+            Assert.False(await db.Accounts.AnyAsync(a => a.Role == AccountRole.Assessor));
             await Assert.ThrowsAsync<AuthException>(() => auth.CreateStaffAccount(admin.Id, new("Other admin", "other-admin@auth.test", "Password123", "Password123", AccountRole.Admin), default));
         }
     }

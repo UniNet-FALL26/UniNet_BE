@@ -115,8 +115,8 @@ public sealed class AuthService(UniNetDbContext db, IConfiguration configuration
             throw new AuthException("FORBIDDEN", "Only an active Admin can create staff accounts.", 403);
         await NotificationPermissionPolicy.RequireAsync(db, adminAccountId, NotificationPermissionPolicy.StaffManage, ct);
 
-        Require(request.Role is AccountRole.Moderator or AccountRole.Assessor or AccountRole.Verifier or AccountRole.Accountant,
-            "INVALID_ROLE", "Only operational staff roles can be created.");
+        Require(request.Role is AccountRole.Moderator or AccountRole.Verifier or AccountRole.Accountant,
+            "INVALID_ROLE", "Only Moderator, Verifier, and Accountant accounts can be created here. Assessor accounts are created through onboarding approval.");
         var email = Email(request.Email);
         ValidateCredentials(email, request.Password, request.ConfirmPassword, request.FullName);
         var fullName = request.FullName.Trim();
@@ -126,7 +126,7 @@ public sealed class AuthService(UniNetDbContext db, IConfiguration configuration
 
         var account = new Account { Email = email, Role = request.Role, Status = AccountStatus.Active };
         account.PasswordHash = hasher.HashPassword(account, request.Password);
-        await SaveRegistration(account, new UserProfile { FullName = fullName, Nickname = nickname }, ct);
+        await SaveRegistration(account, new UserProfile { FullName = fullName, Nickname = nickname, IsVerified = true }, ct);
         return AuthMapping.ToResponse(account);
     }
 
