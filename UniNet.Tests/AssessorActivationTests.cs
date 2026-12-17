@@ -113,6 +113,7 @@ public sealed class AssessorActivationTests
         Assert.True(account.EmailVerified);
         Assert.Null(account.PasswordHash);
         Assert.Equal(fixture.Row.FullName, account.Profile!.FullName);
+        Assert.True(account.Profile.IsVerified);
         Assert.Equal(401, (await Assert.ThrowsAsync<AuthException>(() =>
             fixture.Auth.Login(new(fixture.Row.EmailNormalized, "Password123"), default))).Status);
         var repeated = await fixture.Service.Approve(fixture.Admin.Id, fixture.Row.Id, default);
