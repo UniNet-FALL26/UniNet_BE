@@ -3,6 +3,13 @@ namespace UniNet.Domain.Entities;
 public enum WithdrawalState : short { Requested, Approved, Ordered, Paid, Rejected, Cancelled }
 public enum RefundApproval : short { NotRequired, Pending, Approved, Rejected }
 
+public sealed class VerificationCommissionSettings
+{
+    public const int DefaultAssessorRate = 80;
+    public int Id { get; set; }
+    public int AssessorRate { get; set; }
+}
+
 public sealed class WalletEntry
 {
     public Guid Id { get; set; } = Guid.NewGuid();

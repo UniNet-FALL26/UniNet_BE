@@ -14,6 +14,7 @@ namespace UniNet.Domain.Entities
         public Guid PackageId { get; set; }
         public PaymentStatus Status { get; set; }
         public decimal Amount { get; set; }
+        public decimal? VerificationAssessorAmount { get; set; }
         public string? PaymentRef { get; set; }
         public string? PaymentQrCode { get; set; }
         public string? VerificationCheckoutUrl { get; set; }

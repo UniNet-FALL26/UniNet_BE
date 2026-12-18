@@ -109,6 +109,8 @@ public sealed partial class TransactionTests
         Assert.NotNull(confirmedAt);
         Assert.Equal(VerificationBookingStatus.Confirmed, f.Verification.BookingStatus);
         Assert.Equal(confirmedAt, f.Verification.AssignmentEligibleAt);
+        Assert.Equal(29_600m, (await f.Db.Transactions.SingleAsync()).VerificationAssessorAmount);
+        Assert.Empty(await f.Db.Set<UniNet.Domain.Entities.WalletEntry>().ToListAsync());
         await f.Service.HandlePayOSWebhookAsync(default);
         await new VerificationReservationTasks(f.Db).ExpireAsync(DateTimeOffset.UtcNow.AddDays(1));
         await f.Db.Entry(f.Verification).ReloadAsync();

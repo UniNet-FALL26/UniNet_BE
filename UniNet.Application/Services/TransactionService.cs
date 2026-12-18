@@ -266,6 +266,7 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
                         catch (ProjectVerificationException) { transaction.FailureReason = TransactionMapping.BookingPaymentReview; }
                         if (transaction.FailureReason == null)
                         {
+                            await VerificationCommission.CaptureAsync(db, transaction, ct);
                             verification.BookingStatus = VerificationBookingStatus.Confirmed;
                             verification.BookingConfirmedAt = now;
                             verification.AssignmentEligibleAt = now;

@@ -4792,6 +4792,10 @@ namespace UniNet.Infrastructure.Data.Migrations
                         .HasMaxLength(4096)
                         .HasColumnType("character varying(4096)");
 
+                    b.Property<decimal?>("VerificationAssessorAmount")
+                        .HasPrecision(18, 0)
+                        .HasColumnType("numeric(18,0)");
+
                     b.Property<string>("VerificationCheckoutUrl")
                         .HasColumnType("text");
 
@@ -5207,6 +5211,19 @@ namespace UniNet.Infrastructure.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_VerificatorAvailabilities_Interval", "\"EndAt\" > \"StartAt\"");
                         });
+                });
+
+            modelBuilder.Entity("UniNet.Domain.Entities.VerificationCommissionSettings", b =>
+                {
+                    b.Property<int>("Id").HasColumnType("integer");
+                    b.Property<int>("AssessorRate").HasColumnType("integer");
+                    b.HasKey("Id");
+                    b.ToTable("VerificationCommissionSettings", t =>
+                        {
+                            t.HasCheckConstraint("CK_VerificationCommissionSettings_Id", "\"Id\" = 1");
+                            t.HasCheckConstraint("CK_VerificationCommissionSettings_Rate", "\"AssessorRate\" BETWEEN 0 AND 100");
+                        });
+                    b.HasData(new { Id = 1, AssessorRate = 80 });
                 });
 
             modelBuilder.Entity("UniNet.Domain.Entities.WalletEntry", b =>

@@ -42,6 +42,10 @@ public sealed class FinanceController(FinanceService finance, UniNet.Infrastruct
 {
     private Guid Actor => Guid.Parse(User.FindFirst(JwtRegisteredClaimNames.Sub)!.Value);
     [HttpGet("summary")] public Task<FinanceSummary> Summary(CancellationToken ct) => finance.SummaryAsync(Actor, ct);
+    [HttpGet("verification-commission")] public Task<VerificationCommissionResponse> GetVerificationCommission(CancellationToken ct)
+        => finance.GetVerificationCommissionAsync(Actor, ct);
+    [HttpPut("verification-commission")] public Task<VerificationCommissionResponse> SetVerificationCommission(
+        VerificationCommissionRequest request, CancellationToken ct) => finance.SetVerificationCommissionAsync(Actor, request, ct);
     [HttpGet("recipients")] public Task<IReadOnlyList<FinanceRecipient>> Recipients([FromQuery] string? search, CancellationToken ct) => finance.RecipientsAsync(Actor, search, ct);
     [HttpGet("ledger")] public async Task<object> Ledger([FromQuery] int page = 1, CancellationToken ct = default)
     {
@@ -66,7 +70,7 @@ public sealed class FinanceController(FinanceService finance, UniNet.Infrastruct
     {
         await NotificationPermissionPolicy.RequireAsync(db, Actor, NotificationPermissionPolicy.FinanceExport, ct);
         var r = await finance.SummaryAsync(Actor, ct);
-        var csv = "Metric,VND\r\n" + string.Join("\r\n", new[] { ("PaymentsReceived", r.PaymentsReceived), ("RefundsPaid", r.RefundsPaid), ("WithdrawalsPaid", r.WithdrawalsPaid), ("WalletIncome", r.WalletIncome), ("PendingWithdrawals", r.PendingWithdrawals) }.Select(x => x.Item1 + "," + x.Item2.ToString(CultureInfo.InvariantCulture)));
+        var csv = "Metric,VND\r\n" + string.Join("\r\n", new[] { ("PaymentsReceived", r.PaymentsReceived), ("RefundsPaid", r.RefundsPaid), ("WithdrawalsPaid", r.WithdrawalsPaid), ("WalletIncome", r.WalletIncome), ("PendingWithdrawals", r.PendingWithdrawals), ("VerificationPlatformRevenue", r.VerificationPlatformRevenue) }.Select(x => x.Item1 + "," + x.Item2.ToString(CultureInfo.InvariantCulture)));
         return File(Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", "finance-summary.csv");
     }
 }

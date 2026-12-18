@@ -51,6 +51,7 @@ public sealed class AdminProjectVerificationService(UniNetDbContext db, IConfigu
         verification.AssignmentEligibleAt = now;
         verification.UpdatedAt = now;
         payment.FailureReason = null;
+        await VerificationCommission.CaptureAsync(db, payment, ct);
         payment.UpdatedAt = now;
         await new AssignmentService(db).AssignConfirmedBookingAsync(verification, now, ct);
         var recipient = await db.UserProfiles.Where(p => p.Id == verification.Project.CreatorId)
