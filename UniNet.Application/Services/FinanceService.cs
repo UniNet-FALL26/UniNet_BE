@@ -70,6 +70,8 @@ public sealed partial class FinanceService(UniNetDbContext db)
         await NotificationPermissionPolicy.RequireAsync(db, actor, NotificationPermissionPolicy.WalletCredit, ct);
         Amount(request.Amount); var source = Text(request.SourceReference).ToUpperInvariant(); var reason = Text(request.Reason, 2000);
         if (source.StartsWith("WITHDRAWAL:", StringComparison.Ordinal)) throw Error("RESERVED_REFERENCE", "This source reference namespace is reserved for withdrawal debits.", 400);
+        if (source.StartsWith(VerificationCommission.WalletReferencePrefix, StringComparison.Ordinal))
+            throw Error("RESERVED_REFERENCE", "This source reference namespace is reserved for verification commissions.", 400);
         return await Mutate(request.AccountId, async () => {
             await Owner(request.AccountId, ct);
             var old = await db.Set<WalletEntry>().SingleOrDefaultAsync(e => e.AccountId == request.AccountId && e.SourceReference == source, ct);

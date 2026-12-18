@@ -8,7 +8,7 @@ namespace UniNet.Application.Services;
 public sealed record FinanceRefundRequest(Guid RequestKey, Guid TransactionId, decimal Amount, string Reason);
 public sealed record FinancePayment(Guid Id, Guid AccountId, string Email, string? FullName, string PackageName, decimal Amount, PaymentStatus Status, string? PaymentMethod, string? PaymentRef, DateTimeOffset CreatedAt, decimal ReservedRefund);
 public sealed record FinanceRefund(Guid Id, Guid TransactionId, decimal Amount, PaymentStatus Status, RefundApproval Approval, string Reason, Guid? RequestedByUserId, DateTimeOffset? RequestedAt, Guid? ReviewedByAccountId, DateTimeOffset? ReviewedAt, string? ReviewReason, string? RefundRef, string? FailureReason);
-public sealed record FinanceSummary(decimal PaymentsReceived, decimal RefundsPaid, decimal WithdrawalsPaid, decimal WalletIncome, decimal PendingWithdrawals, int RefundsAwaitingReview);
+public sealed record FinanceSummary(decimal PaymentsReceived, decimal RefundsPaid, decimal WithdrawalsPaid, decimal WalletIncome, decimal PendingWithdrawals, int RefundsAwaitingReview, decimal VerificationPlatformRevenue);
 public sealed record FinanceRecipient(Guid AccountId, string Email, string FullName);
 
 public sealed partial class FinanceService
@@ -37,7 +37,13 @@ public sealed partial class FinanceService
             await Sum(db.Set<WalletWithdrawal>().Where(t => t.State == WithdrawalState.Paid).Select(t => t.Amount), ct),
             await Sum(db.Set<WalletEntry>().Where(t => t.Amount > 0).Select(t => t.Amount), ct),
             await Sum(db.Set<WalletWithdrawal>().Where(t => t.State == WithdrawalState.Requested || t.State == WithdrawalState.Approved || t.State == WithdrawalState.Ordered).Select(t => t.Amount), ct),
-            await db.RefundTransactions.CountAsync(t => t.Approval == RefundApproval.Pending, ct));
+            await db.RefundTransactions.CountAsync(t => t.Approval == RefundApproval.Pending, ct),
+            await Sum(db.Transactions.Where(t => t.VerificationAssessorAmount != null &&
+                t.Status == PaymentStatus.Success && t.FailureReason == null && t.Verification != null &&
+                t.Verification.FinalizedAt != null &&
+                (t.Verification.Status == ProjectVerificationStatus.Verified || t.Verification.Status == ProjectVerificationStatus.Failed) &&
+                !t.RefundTransactions.Any(r => r.Status == PaymentStatus.Pending || r.Status == PaymentStatus.Success))
+                .Select(t => t.Amount - t.VerificationAssessorAmount!.Value), ct));
     }
     public async Task<FinancePage<FinancePayment>> PaymentsAsync(Guid actor, int page, CancellationToken ct)
     {

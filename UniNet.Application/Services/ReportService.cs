@@ -62,6 +62,7 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
         Require(!request.Outcome.HasValue || request.Outcome == assessment.Outcome,
             "REPORT_OUTCOME_MISMATCH", "Outcome is calculated by the server from scores and mandatory conditions.");
         var now = DateTimeOffset.UtcNow;
+        await CreditCommissionAsync(verification, accountId, now, ct);
         if (verification.ProjectSnapshotJson == null)
         {
             var project = await VerificationProjectVersions.Projects(db).AsNoTracking()
@@ -166,6 +167,42 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
             "INVALID_RECOMMENDATIONS", "Recommendations must contain 1 to 10000 characters.");
     }
 
+    private async Task CreditCommissionAsync(ProjectVerification verification, Guid assessorAccountId,
+        DateTimeOffset now, CancellationToken ct)
+    {
+        if (verification.BookingStatus != VerificationBookingStatus.Confirmed ||
+            verification.BookingConfirmedAt == null) return;
+
+        var reference = (VerificationCommission.WalletReferencePrefix + verification.Id.ToString("D")).ToUpperInvariant();
+        if (await db.Set<WalletEntry>().AnyAsync(entry => entry.SourceReference == reference, ct)) return;
+
+        var payments = await db.Transactions
+            .Where(payment => payment.VerificationId == verification.Id && payment.Status == PaymentStatus.Success &&
+                payment.PackageId == verification.PackageId && payment.UserId == verification.RequestByUserId &&
+                payment.VerificationReservationId == verification.ReservationId && payment.FailureReason == null &&
+                !payment.RefundTransactions.Any(refund => refund.Status == PaymentStatus.Pending || refund.Status == PaymentStatus.Success))
+            .Take(2)
+            .ToListAsync(ct);
+        Require(payments.Count < 2, "VERIFICATION_COMMISSION_PAYMENT_AMBIGUOUS",
+            "More than one eligible payment exists for this verification.", 409);
+        if (payments.Count == 0) return;
+
+        var payment = payments[0];
+        await VerificationCommission.CaptureAsync(db, payment, ct);
+        var amount = payment.VerificationAssessorAmount!.Value;
+        if (amount <= 0) return;
+
+        db.Set<WalletEntry>().Add(new WalletEntry
+        {
+            AccountId = assessorAccountId,
+            ActorAccountId = assessorAccountId,
+            Amount = amount,
+            SourceReference = reference,
+            Reason = "Hoa hồng thẩm định dự án",
+            CreatedAt = now
+        });
+    }
+
     private static void Finalize(ProjectVerification verification, ProjectVerificationStatus outcome, Guid actorId, DateTimeOffset now)
     {
         verification.Status = outcome;
@@ -180,7 +217,7 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
         {
             await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
             var result = await action();
-            // Persist report, assignment, verification and audit entry atomically.
+            // Persist the report and any commission in the same transaction.
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return result;

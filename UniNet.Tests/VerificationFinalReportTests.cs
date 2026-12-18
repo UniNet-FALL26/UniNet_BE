@@ -29,6 +29,42 @@ public sealed partial class ProjectVerificationTests
             AssessmentTestData.Complete(outcome == ProjectVerificationStatus.Verified ? 80 : 40));
 
     [Theory]
+    [InlineData(ProjectVerificationStatus.Verified, true)]
+    [InlineData(ProjectVerificationStatus.Failed, true)]
+    [InlineData(ProjectVerificationStatus.Verified, false)]
+    public async Task FinalReportCreditsCommissionOnlyForAnEligiblePayment(ProjectVerificationStatus outcome, bool eligible)
+    {
+        await using var f = await Fixture.CreateAsync();
+        var data = await PrepareFinalReportAsync(f);
+        var payment = await f.Db.Transactions.SingleAsync();
+        payment.Amount = 100_001;
+        payment.VerificationAssessorAmount = 50_001;
+        if (!eligible) payment.FailureReason = "PAYMENT_UNDER_REVIEW";
+        await f.Db.SaveChangesAsync();
+        var finance = new FinanceService(f.Db);
+        Assert.Equal(80, (await finance.GetVerificationCommissionAsync(f.Other.Id, default)).AssessorRate);
+        Assert.Equal(70, (await finance.SetVerificationCommissionAsync(f.Other.Id, new(30), default)).UninetRate);
+        var service = new ReportService(f.Db);
+
+        Assert.Empty(await f.Db.Set<WalletEntry>().ToListAsync());
+        await service.SubmitAsync(data.Staff.AccountId, FinalReport(data.Assignment, outcome));
+        f.Db.ChangeTracker.Clear();
+        await Assert.ThrowsAsync<ReportException>(() =>
+            service.SubmitAsync(data.Staff.AccountId, FinalReport(data.Assignment, outcome)));
+        var entries = await f.Db.Set<WalletEntry>().ToListAsync();
+        if (eligible)
+        {
+            var entry = Assert.Single(entries);
+            Assert.Equal(data.Staff.AccountId, entry.AccountId);
+            Assert.Equal(50_001m, entry.Amount);
+            Assert.Equal($"VERIFICATION-COMMISSION:{data.Case:D}".ToUpperInvariant(), entry.SourceReference);
+        }
+        else Assert.Empty(entries);
+        Assert.Equal(eligible ? 50_000m : 0m,
+            (await finance.SummaryAsync(f.Other.Id, default)).VerificationPlatformRevenue);
+    }
+
+    [Theory]
     [InlineData(ProjectVerificationStatus.Verified)]
     [InlineData(ProjectVerificationStatus.Failed)]
     public async Task ReportSubmitsOnceAndFinalizesCaseWithoutAdminReview(ProjectVerificationStatus outcome)

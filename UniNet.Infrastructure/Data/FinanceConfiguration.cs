@@ -9,6 +9,17 @@ internal static class FinanceConfiguration
 {
     public static void Configure(ModelBuilder model)
     {
+        model.Entity<VerificationCommissionSettings>(e =>
+        {
+            e.ToTable("VerificationCommissionSettings", t =>
+            {
+                t.HasCheckConstraint("CK_VerificationCommissionSettings_Id", "\"Id\" = 1");
+                t.HasCheckConstraint("CK_VerificationCommissionSettings_Rate", "\"AssessorRate\" BETWEEN 0 AND 100");
+            });
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.HasData(new VerificationCommissionSettings { Id = 1, AssessorRate = VerificationCommissionSettings.DefaultAssessorRate });
+        });
+        model.Entity<Transaction>().Property(x => x.VerificationAssessorAmount).HasPrecision(18, 0);
         model.Entity<WalletEntry>(e =>
         {
             e.ToTable("WalletEntries", t => t.HasCheckConstraint("CK_WalletEntries_Amount", "\"Amount\" <> 0 AND ((\"Amount\" > 0 AND \"WithdrawalId\" IS NULL) OR (\"Amount\" < 0 AND \"WithdrawalId\" IS NOT NULL))"));
