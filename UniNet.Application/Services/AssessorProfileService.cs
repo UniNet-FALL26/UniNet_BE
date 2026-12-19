@@ -5,6 +5,22 @@ namespace UniNet.Application.Services;
 
 public sealed partial class ProfileService
 {
+    public async Task<AssessorPublicProfileResponse> GetAssessorProfileAsync(Guid profileId, Guid viewerAccountId, CancellationToken ct)
+    {
+        if (!await db.Accounts.AnyAsync(a => a.Id == viewerAccountId && a.Status == AccountStatus.Active, ct))
+            throw new AuthException("FORBIDDEN", "An active account is required.", 403);
+        var p = await db.UserProfiles.AsNoTracking().SingleOrDefaultAsync(p => p.Id == profileId &&
+            p.Account.Role == AccountRole.Assessor && p.Account.Status == AccountStatus.Active, ct)
+            ?? throw new AuthException("ASSESSOR_NOT_FOUND", "Assessor profile not found. Use the profile userId, not accountId.", 404);
+        var specializations = await db.AssessorSpecializations.AsNoTracking().Where(s => s.AssessorUserId == p.Id)
+            .OrderBy(s => s.Specialization.Name).ThenBy(s => s.SpecializationId)
+            .Select(s => new SpecializationResponse(s.SpecializationId, s.Specialization.Code, s.Specialization.Name, s.Specialization.IsActive))
+            .ToListAsync(ct);
+        return new(p.Id, p.AccountId, AccountRole.Assessor, p.FullName, p.Nickname, p.AvatarUrl, p.CoverUrl, p.Bio,
+            p.ContactEmail, p.Phone, p.Address, p.IsVerified, AuthMapping.ToAssessorResponse(p.AssessorJson),
+            specializations, p.CreatedAt, p.UpdatedAt);
+    }
+
     private static string? ProfessionalLink(string? value)
     {
         var text = Optional(value); Max(text, 2048, "Liên kết");

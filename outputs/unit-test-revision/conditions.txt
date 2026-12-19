@@ -1,0 +1,1189 @@
+### Login
+11 Precondition  : Can connect with server
+14 Email : Valid registered email
+15 Email : Valid email with uppercase
+16 Email : Empty/Invalid email format
+17 Email : Email with invalid lengths
+18 Email : Non-existent email in DB
+20 Password : Valid matching password
+21 Password : Valid matching password with Length ==1024
+22 Password : Password with length =1025
+23 Password : Wrong password
+25 Account status : Account exists
+26 Account status : No password
+28 Account status : Active
+29 Account status : Locked/Banned
+31 Device info : Valid device Id & device name
+32 Device info : DeviceId =null, Device Name = null
+34 Hasher result : PasswordVerificationResult.Success
+35 Hasher result : PasswordVerificationResult.SuccessRehashNeeded
+### Register_Student
+11 Precondition  : Active Partner account (Unverified, no pending request)
+12 Precondition  : Already verified
+13 Precondition  : Pending verification exist
+14 Precondition  : Rate limited (resubmit within cooldown)
+16 Input1 : Valid TaxCode, RepresentativeName, Documents
+17 Input1 : Boundary TaxCode (50 chars) & RepresentativeName (255 chars)
+18 Input1 : Invalid TaxCode (>50) / RepresentativeName (>255) / Documents
+### Create_Project
+11 Precondition  : Login as student
+12 Precondition  : Database available
+17 Title : Valid title
+18 Title : "a" * 200
+19 Title : null
+20 Title : "a" * 201
+22 Description : Valid
+23 Description : null
+24 Description : "a"*500
+25 Description : "a"*501
+27 Status : Valid status
+28 Status : -1/3
+31 Visibility : 0,1
+32 Visibility : -1,2
+34 Submitter Role : Valid string
+35 Submitter Role : null
+37 Logo url & tech : Valid URL & string list
+38 Logo url & tech : Invalid LogoUrl format
+40 Moderation : Clean content
+41 Moderation : Violated content
+### Update_Project
+11 Precondition  : Login as student
+12 Precondition  : Database available
+13 Precondition  : Project existed
+17 Caller : Project owner
+18 Caller : Not project owner 
+20 ProjectStatus : Active/Pending/Rejected
+21 ProjectStatus : Completed
+23 Moderation : Approved submission 
+24 Moderation : Unapproved submission
+25 Moderation : HasHubModeration = true
+27 Title : Valid strings
+28 Title : "a" * 200
+29 Title : "a" * 201
+30 Title : null
+32 Description : Valid string
+33 Description : "a" * 500
+34 Description : "a" * 501
+35 Description : null
+37 Request Status : 1.0
+38 Request Status : 2.0
+40 Request Status : -1/3
+41 Request Status : null
+43 Details : Valid details
+44 Details : Invalid details
+45 Details : Invalid timeline
+### Update_Project_Status
+11 Precondition  : Login as student
+12 Precondition  : Database available
+14 Project Existed : Yes
+15 Project Existed : No
+17 Caller : Creator/Student Active
+18 Caller : Student Active(Not creator)
+20 ProjectStatus : Active
+21 ProjectStatus : Pending/Rejected
+22 ProjectStatus : Completed
+24 RequestStatus : Completed
+25 RequestStatus : Pending/Active/Rejected
+27 Members : No members except creator
+28 Members : Creator:Active, S1 active, S2 left, S3 kicked, S4 JoinedAt after now
+30 WriteConflict : None
+31 WriteConflict : Inject DbUpdateConcurrencyException after update, before commit
+### Delete_Project
+11 Precondition  : Login as student
+12 Precondition  : Database available
+14 Project Existed : Yes
+15 Project Existed : No
+17 Caller : Creator/Student Active
+18 Caller : Student Active(Not creator)
+20 ProjectStatus : Active
+21 ProjectStatus : Pending
+23 RecruitmentDeadline : T0 + 7 day
+24 RecruitmentDeadline : T0 -1 day
+26 Members : None
+27 Members : 1 Active/ 1 Kicked/ 1 Left
+28 Members : 1 Active
+30 SubmissionModeration : Not Pending/ Processing
+31 SubmissionModeration : ProjectSubmission: Pending/ Processing
+32 SubmissionModeration : ProjectSubmission: Approved/ Rejected/ ReviewRequired
+### Send_Invitation
+11 Precondition  : Login as student
+12 Precondition  : Database available
+14 Inviter is project creator : Yes
+15 Inviter is project creator : No
+17 Role length & format : Valid
+18 Role length & format : Empty
+19 Role length & format : Max boundary
+21 Invitee is an active student : Yes
+22 Invitee is an active student : No
+23 Invitee is an active student : N/A
+25 Project recruitment status : Recruiting
+26 Project recruitment status : Closed/Full
+### Cancel_Invitation
+11 Precondition  : Login as student
+12 Precondition  : Database available
+14 Invitation exists in DB  : Yes
+15 Invitation exists in DB  : No
+17 Actor is project creator : Yes
+18 Actor is project creator : No
+19 Actor is project creator : N/A
+### Accept_Invitation
+11 Precondition  : Login as student
+12 Precondition  : Database available
+14 Action/ Decision : Approve
+15 Action/ Decision : Reject
+17 Invitation exists in DB : Yes
+18 Invitation exists in DB : No
+20 Current InvitationStatus : Sent
+21 Current InvitationStatus : N/A
+22 Current InvitationStatus : Cancelled
+24 Actor is Invitee : Yes
+25 Actor is Invitee : No
+26 Actor is Invitee : N/A
+28 Invitee is project creator : Yes
+29 Invitee is project creator : No
+31 Project Member Target reached after join : No
+32 Project Member Target reached after join : N/A
+34 Project Recruiting : Recruiting
+35 Project Recruiting : N/A
+36 Project Recruiting : Closed/Full
+38 Invitee already active member : Yes
+39 Invitee already active member : No
+40 Invitee already active member : N/A
+### Send_Join_Request
+11 Precondition  : Login as student
+12 Precondition  : Database available
+14 Project exists in DB : Yes
+15 Project exists in DB : No
+17 Applicant is Project Creator : Yes
+18 Applicant is Project Creator : No
+20 Role length and format : Valid
+21 Role length and format : Whitespace/ Empty
+22 Role length and format : Max boundary (150 characters)
+24 Actor is Invitee : Yes
+25 Actor is Invitee : No
+26 Actor is Invitee : N/A
+28 Invitee is project creator : Yes
+29 Invitee is project creator : No
+31 Applicant is active member : Yes
+32 Applicant is active member : No
+33 Applicant is active member : N/A
+35 Project Recruiting : Recruiting
+36 Project Recruiting : N/A
+37 Project Recruiting : Closed/Full
+39 Pending request exists : Yes
+40 Pending request exists : No
+41 Pending request exists : N/A
+### Cancel_Join_Request
+11 Precondition  : Login as student
+12 Precondition  : Database available
+14 Join request exists in DB : Yes
+15 Join request exists in DB : No
+17 Project is eligible : Yes
+18 Project is eligible : No
+19 Project is eligible : N/A
+21 Actor is Request Owner : Yes
+22 Actor is Request Owner : No
+23 Actor is Request Owner : N/A
+25 Current Request status : Pending
+26 Current Request status : Accepted
+27 Current Request status : N/A
+28 Current Request status : Cancelled
+### Accept_Join_Request
+11 Precondition  : Login as student
+12 Precondition  : Database available
+14 Action/ Decision : Approve
+15 Action/ Decision : Reject
+17 Invitation exists in DB : Yes
+18 Invitation exists in DB : No
+20 Current InvitationStatus : Sent
+21 Current InvitationStatus : N/A
+22 Current InvitationStatus : Cancelled
+24 Actor is Invitee : Yes
+25 Actor is Invitee : No
+26 Actor is Invitee : N/A
+28 Invitee is project creator : Yes
+29 Invitee is project creator : No
+31 Project Member Target reached after join : No
+32 Project Member Target reached after join : N/A
+34 Project Recruiting : Recruiting
+35 Project Recruiting : N/A
+36 Project Recruiting : Closed/Full
+38 Invitee already active member : Yes
+39 Invitee already active member : No
+40 Invitee already active member : N/A
+### Approve_Project
+11 Precondition  : Login as moderator/admin
+12 Precondition  : Database available
+14 Action/ Decision : Approve
+15 Action/ Decision : Reject
+17 Project exists in DB : Yes
+18 Project exists in DB : No
+19 Project exists in DB : N/A
+21 Review note : Empty/Optional
+22 Review note : Valid
+23 Review note : N/A
+24 Review note : Null
+25 Review note : Optional
+27 Moderator profile exists : Yes
+28 Moderator profile exists : No
+29 Moderator profile exists : N/a
+31 Latest moderation status : Review required
+32 Latest moderation status : N/A
+33 Latest moderation status : Approved/Null
+### Project_Verification
+11 Precondition  : Login as active user
+12 Precondition  : Database available
+14 Login role : Student
+15 Login role : Partner
+17 Project exists in DB & owned by leader : Yes
+18 Project exists in DB & owned by leader : No
+20 ProjectStatus : Completed
+21 ProjectStatus : Active
+23 Pending Verification exists : Yes
+24 Pending Verification exists : No
+27 Package active and role : IsActive = true, Verification
+28 Package active and role : N/A
+29 Package active and role : IsActive = false or Type != Verification
+31 Package target role : Student
+32 Package target role : Company
+33 Package target role : N/A
+### Create_Assignment
+12 Precondition  : Database available
+14 Login role : Admin
+15 Login role : Student/Assessor
+17 Verification exists & Schedulable : Yes
+18 Verification exists & Schedulable : No
+19 Verification exists & Schedulable : N/A
+21 Active/Overdue/Completed Assignment exists : Yes
+22 Active/Overdue/Completed Assignment exists : No
+23 Active/Overdue/Completed Assignment exists : N/A
+25 Assigned Verificator exists & Available : Yes
+26 Assigned Verificator exists & Available : No
+27 Assigned Verificator exists & Available : N/A
+### Replace_Assessor
+11 Precondition  : Login as admin
+12 Precondition  : Database available
+14 Old Assignment exists & Active : Yes
+15 Old Assignment exists & Active : No
+17 Old Assignment has Report or Replaced : Yes
+18 Old Assignment has Report or Replaced : No
+19 Old Assignment has Report or Replaced : N/A
+21 Replacement Reason length : Valid
+22 Replacement Reason length : Null
+23 Replacement Reason length : N/A
+24 Replacement Reason length : Max Boundary (2000 chars)
+26 New Verificator ID vs Old ID : Different
+27 New Verificator ID vs Old ID : Same
+28 New Verificator ID vs Old ID : N/A
+30 Verification schedulable : Yes
+31 Verification schedulable : No
+32 Verification schedulable : N/A
+34 New Verificator Available : Yes
+35 New Verificator Available : No
+36 New Verificator Available : N/A
+### Update_Assignment
+11 Precondition  : Login as admin
+12 Precondition  : Database available
+14 Assigment exists in DB : Yes
+15 Assigment exists in DB : No
+17 Assignment is active : Yes
+18 Assignment is active : No
+19 Assignment is active : N/A
+21 Request Action : Complete
+22 Request Action : StartMeeting/EndMeeting
+23 Request Action : Invalid Enum
+26 Meeting Ended : Yes
+27 Meeting Ended : No
+28 Meeting Ended : N/A
+30 Report submitted : Yes
+31 Report submitted : No
+32 Report submitted : N/A
+### Create_Availability
+11 Precondition  : Login as assessor
+12 Precondition  : Database available
+13 Precondition  : Account not found
+15 StartAt : Valid in the future
+16 StartAt : Past or current time
+18 EndAt : Valid
+19 EndAt : <= StartAt
+20 EndAt : Duration == 31 days
+21 EndAt : Duration > 31 days
+22 EndAt : now + 365 days
+23 EndAt : now + 366 days
+25 ExistingOverlap : No overlapping availability
+26 ExistingOverlap : Overlaps existed
+27 ExistingOverlap : Adjacent interval
+### Update_Availability
+11 Precondition  : Login as assessor
+12 Precondition  : Database available
+13 Precondition  : Account not found
+15 id & Ownership : Valid id owned by current user
+16 id & Ownership : id not found or belongs to another user
+18 StartAt & EndAt : Valid
+19 StartAt & EndAt : Past StartAt
+20 StartAt & EndAt : Duration > 31 days or EndAt > now + 365 days
+21 StartAt & EndAt : Duration == 31 days & EndAt == now + 365 days
+22 StartAt & EndAt : Exact same StartAt & EndAt as current item (a.Id != item.Id skips self)
+25 ExistingOverlap : No overlapping availability
+26 ExistingOverlap : Overlaps existed
+28 Commitment : All existing commitments still covered by [start, end]
+29 Commitment : New [start, end] sits exactly on commitment boundary (Boundary)
+30 Commitment : Shrunk [start, end] leaves existing commitment uncovered
+### Delete_Availabilty
+11 Precondition  : Login as assessor
+12 Precondition  : Database available
+13 Precondition  : Account not found
+15 id & Ownership : Valid id owned by current user
+16 id & Ownership : id does not exist
+17 id & Ownership : id belongs to another user
+19 Commitments : No commitments
+20 Commitments : Has active/ booked commitments
+22 Db Concurrency : No write conflict
+23 Db Concurrency : Write conflict
+### Submit_Report
+11 Precondition  : Login as assessor
+12 Precondition  : Database available
+13 Precondition  : Invalid actor/ Unauthorized
+15 Assignment : Exists & assigned to actor
+16 Assignment : Not found or assigned to another user
+17 Assignment : Already has report
+18 Assignment : Completed/ Replaced
+20 Verification : Status ==Pending
+21 Verification : Not pending or finalized
+22 Verification : Another report already exists for this verification
+24 MeetingStartAt : In the past
+25 MeetingStartAt : Now
+26 MeetingStartAt : null or in the future
+28 Text fields : Valid Summary, Findings, Recommendation
+29 Text fields : Empty/Null/Exceed max length
+31 Rubric : Valid
+32 Rubric : null/ unreadable
+34 Assessment & Outcome : Valid scores; Outcome == null or matches calculated
+35 Assessment & Outcome : Invalid rubric criteria/ scores
+36 Assessment & Outcome : request.Outcome mismatches assessment.Outcome
+37 Assessment & Outcome : Evaluates to Verified
+38 Assessment & Outcome : Evaluates to InsufficientEvidence
+39 Assessment & Outcome : Evaluates to Rejected/ Unverified
+40 Assessment & Outcome : request.Outcome == null
+42 DB Concurrency : No write conflict
+43 DB Concurrency : Write conflict
+### Create_Specialization
+11 Precondition  : Login as admin with staff mangage permission
+12 Precondition  : Database available
+13 Precondition  : Unauthorized/Missing StaffManage
+15 Code : Valid uppercase
+16 Code : Valid lowercase
+17 Code : Null/Empty
+18 Code : Length == 100
+19 Code : Length ==101
+20 Code : Invalid characters
+22 Name : Valid string
+23 Name : Null/Empty
+24 Name : Length ==255
+25 Name : Length ==256
+28 IsActive : True
+31 Duplicate DB : Code does not exist in DB
+32 Duplicate DB : Code already exists in DB 
+33 Duplicate DB : Concurrent unique violation
+34 Duplicate DB : Other DBUpdateException
+### Assessor_Specialization
+11 Precondition  : Login as admin with staff mangage permission
+12 Precondition  : Database available
+13 Precondition  : Unauthorized/Missing StaffManage
+15 Target : Valid assessor user
+16 Target : User not found or not an Assessor
+18 Specialization Ids : Valid list of 1-29 distinct active Ids
+19 Specialization Ids : null
+20 Specialization Ids : Empty list
+21 Specialization Ids : Count = 30
+22 Specialization Ids : Count = 31
+23 Specialization Ids : Contains Guid.Empty
+24 Specialization Ids : Contains duplicate IDs
+26 Specialization State : All Ids exist and IsActive == true
+27 Specialization State : At least one ID does not exist or has IsActive == false
+29 Existing Assignment : Assessor has no prior specializations
+30 Existing Assignment : Assessor has overlapping specializations
+31 Existing Assignment : Assessor already has exact same specializations
+33 DB Concurrency : No write conflict
+34 DB Concurrency : Write conflict
+### Project_Specialization
+11 Precondition  : Database available
+13 Caller : Active student
+14 Caller : Inactive/Locked or non existent account
+15 Caller : Active Admin with EvidenceReview permission
+16 Caller : Active Admin without EvidenceReview permission
+18 Project & Ownership : Project exists & caller is Project.Creator
+19 Project & Ownership : Project exists & caller is authorized Admin
+20 Project & Ownership : Project not found (projectId invalid)
+21 Project & Ownership : Project exists & caller is neither Creator nor Admin
+23 Current Project State : SpecializationId == null
+24 Current Project State : SpecializationId != null & NO ProjectVerifications exist
+25 Current Project State : SpecializationId == request.SpecializationId & ProjectVerification exists
+26 Current Project State : SpecializationId != request.SpecializationId & ProjectVerification exists
+28 SpecializationId : Valid, active specialization (ValidateProjectAsync OK)
+29 SpecializationId : null or Guid.Empty (required: true fails)
+30 SpecializationId : Non-existent specialization ID
+31 SpecializationId : Inactive specialization (IsActive == false)
+33 DB Concurrency : No write conflict
+34 DB Concurrency : Write conflict
+### Create_Campaign
+11 Precondition  : Database available
+13 Caller : Active partner
+14 Caller : Profile not found
+15 Caller : Inactive account or non-Partner role
+17 Title : Valid (1..254 chars)
+18 Title : Boundary valid (255 chars)
+19 Title : Null or whitespace
+20 Title : Exceeds 255 chars (256 chars)
+22 Content : Valid (non-empty)
+23 Content : Null or whitespace
+25 DestinationUrl : Valid (non-empty)
+26 DestinationUrl : Null or whitespace
+28 MediaFile : null (no image attached)
+29 MediaFile : Valid image (png / jpg / jpeg / webp, Length > 0)
+30 MediaFile : Empty file (Length == 0)
+31 MediaFile : Unsupported extension (.exe / .gif)
+### Assign_Package
+11 Precondition  : Database available
+13 Caller : Active partner
+14 Caller : Inactive or non-Partner account
+16 Campaign : Exists & owned by caller
+17 Campaign : Not found or belongs to another Partner
+19 Campaign State : AdCampaignStatus.Draft
+20 Campaign State : Non-Draft (PendingPayment / Active / Rejected)
+22 Package : Exists, IsActive == true, Type == Advertisement, Role == Partner
+23 Package : Non-existent packageId
+24 Package : Inactive package (IsActive == false)
+25 Package : Wrong Type or Role != TargetRole.Company
+### Create_Campaign_Payment
+11 Precondition  : Database available & PayOS configured
+13 Caller : Active partner
+14 Caller : Inactive or non-Partner account
+16 Campaign : Exists & owned by caller
+17 Campaign : Not found or belongs to another Partner
+19 Campaign State : PendingPayment with valid PackageId
+20 Campaign State : Non-PendingPayment (Draft / Active)
+21 Campaign State : PendingPayment but PackageId == null
+23 Existing Tx : No prior transaction
+24 Existing Tx : Pending transaction & ExpiredAt > UtcNow
+25 Existing Tx : Pending transaction & ExpiredAt <= UtcNow
+26 Existing Tx : Already PaymentStatus.Success
+### Process_Payment_Callback
+11 Precondition  : Database available
+13 Transaction : Exists with AdvertisementTransaction & Status == Pending
+14 Transaction : Not found or AdvertisementTransaction == null
+15 Transaction : Already PaymentStatus.Success (duplicate callback)
+17 Campaign : Associated AdvertisementCampaign exists
+18 Campaign : Associated campaign missing (null)
+20 Payment Result : isSuccess == true
+21 Payment Result : isSuccess == false
+23 AI Review : ReviewContentAsync returns true (pass)
+24 AI Review : ReviewContentAsync returns false (flagged)
+25 AI Review : ReviewContentAsync throws exception (fallback false)
+27 Package : DurationInDays has value (e.g. 30)
+28 Package : DurationInDays == null
+### Moderate_Campaign
+11 Precondition  : Database available
+13 Caller : Active Admin (AccountRole.Admin & Active)
+14 Caller : Non-Admin or inactive account
+16 Campaign : AdCampaignStatus.PendingModeration
+17 Campaign : Non-PendingModeration (Draft / Active / Rejected)
+19 Refund Lock : No Pending or Approved RefundTransaction
+20 Refund Lock : Has RefundApproval.Pending
+21 Refund Lock : Has RefundApproval.Approved
+23 Admin Input : IsApproved == true
+24 Admin Input : IsApproved == false with custom Reason
+25 Admin Input : IsApproved == false with null/empty Reason
+27 Package : DurationInDays has value (e.g. 30)
+28 Package : DurationInDays == null
+### Update_Campaign
+11 Precondition  : Database available
+13 Caller & Owner : Active Partner & owns campaign
+14 Caller & Owner : Inactive account or non-Partner role
+16 Input Fields : Valid Title, Content, DestinationUrl
+17 Input Fields : Empty/invalid Title, Content, or DestinationUrl
+19 Campaign State : Draft
+20 Campaign State : PendingModeration
+21 Campaign State : Rejected
+22 Campaign State : Locked state (Active / Completed / Refunded)
+24 Refund Lock : No Pending or Approved refund
+25 Refund Lock : Has RefundApproval.Pending
+26 Refund Lock : Has RefundApproval.Approved
+28 MediaFile : null (keep existing MediaUrl)
+29 MediaFile : Valid new image (png / jpg / jpeg / webp)
+30 MediaFile : Invalid image format (.pdf / .exe)
+32 AI Re-review : ReviewContentAsync returns true
+33 AI Re-review : ReviewContentAsync returns false
+34 AI Re-review : ReviewContentAsync throws exception
+### Request_Campaign_Refund
+11 Precondition  : Database available
+13 Caller : Active Partner
+14 Caller : Inactive or non-Partner account
+16 Input Fields : Valid Reason (1..500) & ManualPayingAccount (1..255)
+17 Input Fields : Invalid Reason (empty or > 500 chars)
+18 Input Fields : Invalid ManualPayingAccount (empty or > 255 chars)
+20 RequestKey : New RequestKey (or null)
+21 RequestKey : Duplicate RequestKey already in RefundTransactions
+23 Campaign : Exists, owned by caller, StartedAt == null
+24 Campaign : Not found or belongs to another Partner
+25 Campaign : Already delivered (StartedAt != null)
+27 Payment Tx : Paid transaction (PaymentStatus.Success) exists
+28 Payment Tx : No paid transaction found
+30 Status & SLA : AdCampaignStatus.Rejected
+31 Status & SLA : PendingModeration & UtcNow >= PaidAt + 24h (SLA expired)
+32 Status & SLA : PendingModeration & UtcNow < PaidAt + 24h (SLA active)
+33 Status & SLA : Other status (Draft / PendingPayment / Active)
+35 Active Refund : No Pending / Approved / Success refund on tx
+36 Active Refund : Already has Pending or Approved refund on tx
+### Review_Campaign_Refund
+11 Precondition  : Database available
+13 Caller : Active Admin
+14 Caller : Non-Admin or inactive account
+16 Refund Record : Exists & linked to AdvertisementTransaction
+17 Refund Record : Not found or not an advertisement refund
+19 Refund State : RefundApproval.Pending
+20 Refund State : Already Approved or Rejected
+22 Admin Input : IsApproved == true & valid ManualBankReference (1..255)
+23 Admin Input : IsApproved == true & empty ManualBankReference
+24 Admin Input : IsApproved == true & ManualBankReference > 255 chars
+25 Admin Input : IsApproved == false & valid ReviewReason (1..500)
+26 Admin Input : IsApproved == false & empty ReviewReason
+27 Admin Input : IsApproved == false & ReviewReason > 500 chars
+### Get_Feed
+11 Precondition  : Database available
+13 Caller : Valid AccountId with existing UserProfile
+14 Caller : Guid.Empty (Guest / unauthenticated)
+15 Caller : AccountId with no matching UserProfile
+17 Author Filter : authorUserId == null (Global feed)
+18 Author Filter : authorUserId != null (Specific user's wall)
+20 Shuffle Seed : Non-empty seed string
+21 Shuffle Seed : null or whitespace seed
+23 Posts in DB : Published & !IsDeleted posts exist on requested page
+24 Posts in DB : Page out of range (pageIds.Count == 0)
+25 Posts in DB : Only soft-deleted (IsDeleted == true) or non-Published posts exist
+26 Posts in DB : IsApproved == false & valid ReviewReason (1..500)
+### Get_Own_Posts
+11 Precondition  : Database available
+13 Caller : Active Account (AccountStatus.Active) with UserProfile
+14 Caller : Inactive account or non-existent UserProfile
+16 Page : Valid (2..999999)
+17 Page : Boundary min (1)
+18 Page : Boundary max (1000000)
+19 Page : Invalid (< 1, e.g. 0)
+20 Page : Invalid (> 1000000, e.g. 1000001)
+22 PageSize : Valid (2..49, e.g. 10)
+23 PageSize : Boundary min (1)
+24 PageSize : Boundary max (50)
+25 PageSize : Invalid (< 1, e.g. 0)
+26 PageSize : Invalid (> 50, e.g. 51)
+### Create_Post
+11 Precondition  : Database available
+13 Caller : Valid UserProfile exists
+14 Caller : UserProfile not found (currentUserId invalid)
+16 Description : Non-empty string
+17 Description : null or whitespace
+18 Description : Boundary max (1000000)
+20 Files : null or empty (Count == 0)
+21 Files : Valid image file(s) (png / jpg / jpeg / webp, Length > 0)
+22 Files : Mixed 0-byte file (Length == 0) + valid .jpeg file
+23 Files : Only 0-byte file (Length == 0, Count == 1)
+24 Files : Unsupported file extension (.gif / .pdf / .exe)
+### Create_Student_Profile
+11 Precondition  : Database available
+13 Step : Step 1
+14 Step : Step 2
+15 Step : Previous error exists
+17 Name : Full name empty
+18 Name : Name contains whitespace only
+19 Name : One character name
+20 Name : Other non-empty name
+22 Bio : Bio empty
+23 Bio : Bio contains of whitespace only
+24 Bio : One-character bio
+25 Bio : Other non-empty bio
+27 Academic fields : All academic fields empty
+28 Academic fields : Academic input exists initially
+30 Handler actions : Enter/ clear one input
+31 Handler actions : Continue
+32 Handler actions : Back
+33 Handler actions : Skip
+34 Handler actions : Add avatar
+35 Handler actions : Complete
+36 Handler actions : API save — proposed case
+37 Handler actions : Initial render only
+38 Handler actions : Multiple actions / rerenders
+### Create_Student_Profile2
+11 Precondition  : Database available
+13 Step : Step 1
+14 Step : Step 2
+15 Step : Previous error exists
+17 Name : Full name empty
+18 Name : Name contains whitespace only
+19 Name : One character name
+20 Name : Other non-empty name
+22 Bio : Bio empty
+23 Bio : Bio contains of whitespace only
+24 Bio : One-character bio
+25 Bio : Other non-empty bio
+27 Academic fields : All academic fields empty
+28 Academic fields : Academic input exists initially
+30 Handler actions : Enter/ clear one input
+31 Handler actions : Continue
+32 Handler actions : Back
+33 Handler actions : Skip
+34 Handler actions : Add avatar
+35 Handler actions : Complete
+36 Handler actions : API save — proposed case
+37 Handler actions : Initial render only
+38 Handler actions : Multiple actions / rerenders
+### Toggle_Reaction
+11 Precondition  : Database available
+13 Caller : Valid UserProfile exists
+14 Caller : UserProfile not found
+16 Post : Exists & !IsDeleted
+17 Post : Post not found (postId invalid)
+18 Post : Post is soft-deleted (IsDeleted == true)
+20 Reaction State : Not yet reacted by user
+21 Reaction State : Already reacted & FavoriteCount > 0
+22 Reaction State : Already reacted & FavoriteCount == 0
+### Toggle_Bookmark
+11 Precondition  : Database available
+13 Caller : Valid UserProfile exists
+14 Caller : UserProfile not found
+16 Post : Exists & !IsDeleted
+17 Post : Post not found (postId invalid)
+18 Post : Post is soft-deleted (IsDeleted == true)
+20 Bookmark State : Not yet bookmarked by user
+21 Bookmark State : Already bookmarked by user
+### Get_Comments
+11 Precondition  : Database available
+13 Comments in DB : Active root comments & active nested replies exist
+14 Comments in DB : Active root comments exist with no replies
+15 Comments in DB : Soft-deleted comments/replies (IsDeleted == true) exist
+16 Comments in DB : No comments exist for postId
+### Create_Comment
+11 Precondition  : Database available
+13 Caller : Valid UserProfile exists
+14 Caller : UserProfile not found
+16 Post : Exists & !IsDeleted
+17 Post : Post not found (postId invalid)
+18 Post : Post is soft-deleted (IsDeleted == true)
+20 Request : Valid CreateCommentRequest
+### Create_Reply
+11 Precondition  : Database available
+13 Caller : Valid UserProfile exists
+14 Caller : UserProfile not found
+16 Target Comment : Exists, !IsDeleted, & is a Root Comment (ParentCommentId == null)
+17 Target Comment : Exists, !IsDeleted, & is already a Reply (ParentCommentId != null)
+18 Target Comment : Target comment not found (targetCommentId invalid)
+19 Target Comment : Target comment is soft-deleted (IsDeleted == true)
+21 Parent Post : Exists & !IsDeleted
+22 Parent Post : Post not found or IsDeleted == true
+### Report_Post
+11 Precondition  : Database available
+13 Caller : Valid UserProfile exists
+14 Caller : UserProfile not found
+16 Post : Exists & !IsDeleted
+17 Post : Post not found (postId invalid)
+18 Post : Post is soft-deleted (IsDeleted == true)
+20 Request : Valid CreateReportRequest (Reason provided)
+### Update_Post
+11 Precondition  : Database available
+13 Caller : Valid UserProfile exists
+14 Caller : UserProfile not found
+16 Post & Ownership : Exists, !IsDeleted, & AuthorUserId == userProfile.Id
+17 Post & Ownership : Post not found or IsDeleted == true
+18 Post & Ownership : Caller is not post author (AuthorUserId != userProfile.Id)
+20 Description : Non-empty string
+21 Description : null or whitespace
+23 KeepMediaUrls : Keeps all existing media URLs
+24 KeepMediaUrls : Excludes old media URLs (triggers _imageStorage.Destroy)
+25 KeepMediaUrls : null or empty
+27 NewFiles : null or empty
+28 NewFiles : Valid image file (png / jpg / jpeg / webp)
+29 NewFiles : Valid video file (mp4 / webm / mov)
+30 NewFiles : Empty file (Length == 0)
+31 NewFiles : Unsupported format (.pdf / .exe)
+### Delete_Post
+11 Precondition  : Database available
+13 Caller : Valid UserProfile exists
+14 Caller : UserProfile not found
+16 Post & Ownership : Exists, !IsDeleted, & AuthorUserId == userProfile.Id
+17 Post & Ownership : Post not found (postId invalid)
+18 Post & Ownership : Post already soft-deleted (IsDeleted == true)
+19 Post & Ownership : Caller is not post author (AuthorUserId != userProfile.Id)
+### Update_Comment
+11 Precondition  : Database available
+13 Caller : Valid UserProfile exists
+14 Caller : UserProfile not found
+16 Post & Ownership : Exists, !IsDeleted, & AuthorUserId == userProfile.Id
+17 Post & Ownership : Comment not found (commentId invalid)
+18 Post & Ownership : Comment is soft-deleted (IsDeleted == true)
+19 Post & Ownership : Caller is not comment author (AuthorUserId != userProfile.Id)
+21 Request : Valid UpdateCommentRequest
+### Delete_Comment
+11 Precondition  : Database available
+13 Caller : Valid UserProfile exists
+14 Caller : UserProfile not found
+16 Comment & Ownership : Exists, !IsDeleted, & AuthorUserId == userProfile.Id
+17 Comment & Ownership : Comment not found (commentId invalid)
+18 Comment & Ownership : Comment already soft-deleted (IsDeleted == true)
+19 Comment & Ownership : Caller is not comment author (AuthorUserId != userProfile.Id)
+21 Parent Post : Exists & CommentCount > 0
+22 Parent Post : Exists & CommentCount == 0
+23 Parent Post : Parent post not found (null)
+### GH_OAuth_Start
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Active account; expoWeb map...
+15 Scenario inputs (1-2) : Unknown returnTarget key
+17 Scenario inputs (3-5) : Blank returnTarget
+18 Scenario inputs (3-5) : Account is unavailable or i...
+19 Scenario inputs (3-5) : Required OAuth configuratio...
+21 Scenario inputs (6-8) : Configured return target us...
+22 Scenario inputs (6-8) : Two valid starts for one...
+23 Scenario inputs (6-8) : Configured persistent key-r...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### GH_OAuth_Callback
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Valid pending flow, state and...
+15 Scenario inputs (1-2) : State is absent or does...
+17 Scenario inputs (3-5) : Flow expiry equals the cont...
+18 Scenario inputs (3-5) : Flow has already been proce...
+19 Scenario inputs (3-5) : GitHub consent was denied
+21 Scenario inputs (6-8) : Provider token exchange fails
+22 Scenario inputs (6-8) : Provider returns invalid ac...
+23 Scenario inputs (6-8) : Valid callback with token s...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### GH_OAuth_Complete
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Caller owns an unexpired Aw...
+15 Scenario inputs (1-2) : Caller differs from the flow...
+17 Scenario inputs (3-5) : Flow ID does not exist
+18 Scenario inputs (3-5) : Flow has reached its expiry...
+19 Scenario inputs (3-5) : Flow has not reached Awaiti...
+21 Scenario inputs (6-8) : Revalidated GitHub account...
+22 Scenario inputs (6-8) : Completion is repeated afte...
+23 Scenario inputs (6-8) : Synthetic protected token a...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### GH_App_Authorize
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Authorized manager, owned O...
+15 Scenario inputs (1-2) : GitHub App feature or required...
+17 Scenario inputs (3-5) : OAuth connection belongs to...
+18 Scenario inputs (3-5) : Unknown App returnTarget
+19 Scenario inputs (3-5) : Valid callback, state and App...
+21 Scenario inputs (6-8) : Callback state is invalid,...
+22 Scenario inputs (6-8) : Provider denies authorizati...
+23 Scenario inputs (6-8) : Valid App authorization but no...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### GH_App_Grants
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Manager has a valid App...
+15 Scenario inputs (1-2) : Credential belongs to anoth...
+17 Scenario inputs (3-5) : Caller is not a permitted...
+18 Scenario inputs (3-5) : Credential is expired or re...
+19 Scenario inputs (3-5) : Installation access has bee...
+21 Scenario inputs (6-8) : Page index is zero
+22 Scenario inputs (6-8) : Valid provider page is empty...
+23 Scenario inputs (6-8) : Provider has more than one...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### GH_Repo_Link
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Manager, owned credential,...
+15 Scenario inputs (1-2) : Caller cannot manage the pr...
+17 Scenario inputs (3-5) : Credential belongs to anoth...
+18 Scenario inputs (3-5) : Provider repository is not...
+19 Scenario inputs (3-5) : CredentialId is empty or In...
+21 Scenario inputs (6-8) : Repeat the same already-lin...
+22 Scenario inputs (6-8) : Installation is suspended,...
+23 Scenario inputs (6-8) : Grant changes between verif...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### GH_Sync_Request
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Authorized manager requests...
+15 Scenario inputs (1-2) : Manual enqueue/feature prer...
+17 Scenario inputs (3-5) : Association belongs to a di...
+18 Scenario inputs (3-5) : Repository is unlinked or a...
+19 Scenario inputs (3-5) : An eligible equivalent job is...
+21 Scenario inputs (6-8) : Two concurrent equivalent e...
+22 Scenario inputs (6-8) : Credential/grant has been r...
+23 Scenario inputs (6-8) : GetProjectStatusAsync is ca...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### GH_Sync_Process
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Leased job has two valid...
+15 Scenario inputs (1-2) : The same provider object is...
+17 Scenario inputs (3-5) : Lease is lost while a...
+18 Scenario inputs (3-5) : Provider rate limit or retr...
+19 Scenario inputs (3-5) : Credential or repository ac...
+21 Scenario inputs (6-8) : A valid page has no...
+22 Scenario inputs (6-8) : An interrupted job is recov...
+23 Scenario inputs (6-8) : Provider supplies invalid/i...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### Git_Snapshot
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Authorized project manager...
+15 Scenario inputs (1-2) : Caller cannot manage the pr...
+17 Scenario inputs (3-5) : Observation cutoff is in the...
+18 Scenario inputs (3-5) : A surrounding transaction h...
+19 Scenario inputs (3-5) : Some repository evidence is...
+21 Scenario inputs (6-8) : New evidence arrives after...
+22 Scenario inputs (6-8) : Frozen membership reference...
+23 Scenario inputs (6-8) : Completed scopes include a...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### Peer_Submit
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Roster participant submits...
+15 Scenario inputs (1-2) : Score is exactly 1
+17 Scenario inputs (3-5) : Score is exactly 5
+18 Scenario inputs (3-5) : Score is 0 or 6
+19 Scenario inputs (3-5) : Evaluator equals evaluatee
+21 Scenario inputs (6-8) : Either participant is outsi...
+22 Scenario inputs (6-8) : Cohort is already Closed or...
+23 Scenario inputs (6-8) : Comment has 2000 characters...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### Peer_Close
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : All ordered non-self evalua...
+15 Scenario inputs (1-2) : One required evaluation is...
+17 Scenario inputs (3-5) : Caller is not authorized to...
+18 Scenario inputs (3-5) : Close is repeated for an...
+19 Scenario inputs (3-5) : Frozen roster contains one...
+21 Scenario inputs (6-8) : A submission races with clo...
+22 Scenario inputs (6-8) : Read the frozen peer snapshot...
+23 Scenario inputs (6-8) : A member reads cohort infor...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### Contribution_Create
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Matching valid Git Snapshot...
+15 Scenario inputs (1-2) : Caller is not project creator
+17 Scenario inputs (3-5) : Snapshots belong to another...
+18 Scenario inputs (3-5) : Frozen roster differs from...
+19 Scenario inputs (3-5) : Same RequestId is repeated...
+21 Scenario inputs (6-8) : Same RequestId is repeated...
+22 Scenario inputs (6-8) : Evidence/input hash is inva...
+23 Scenario inputs (6-8) : New synchronization finishe...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### Contribution_Scoring
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Both Git and Peer components...
+15 Scenario inputs (1-2) : One repository commit appea...
+17 Scenario inputs (3-5) : A commit is already represe...
+18 Scenario inputs (3-5) : Pure merge or unresolved merge...
+19 Scenario inputs (3-5) : Verified external contribut...
+21 Scenario inputs (6-8) : A component is NotReady
+22 Scenario inputs (6-8) : A Ready component has zero...
+23 Scenario inputs (6-8) : One component is genuinely...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### Contribution_Publish
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Valid draft/review run with...
+15 Scenario inputs (1-2) : Caller is a member or...
+17 Scenario inputs (3-5) : ExpectedRevision is stale
+18 Scenario inputs (3-5) : ExpectedPublishedRunId does...
+19 Scenario inputs (3-5) : Reject action has blank fee...
+21 Scenario inputs (6-8) : Feedback has 2000 character...
+22 Scenario inputs (6-8) : Frozen input/result integri...
+23 Scenario inputs (6-8) : View personal result after...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### Insights_Access
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Authorized Student project...
+15 Scenario inputs (1-2) : Caller is an unrelated account...
+17 Scenario inputs (3-5) : Repository association filt...
+18 Scenario inputs (3-5) : Repository is unlinked, rev...
+19 Scenario inputs (3-5) : Range is exactly 366 days...
+21 Scenario inputs (6-8) : Range exceeds 366 days, start...
+22 Scenario inputs (6-8) : Project has more than 100...
+23 Scenario inputs (6-8) : Read-only PostgreSQL role,...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### Insights_Metrics
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Same commit SHA occurs on...
+15 Scenario inputs (1-2) : Same commit SHA exists in...
+17 Scenario inputs (3-5) : Commit author is a verified...
+18 Scenario inputs (3-5) : Dates cross UTC midnight and...
+19 Scenario inputs (3-5) : More than 50 actor groups...
+21 Scenario inputs (6-8) : No verified evidence or only...
+22 Scenario inputs (6-8) : Pulse includes PR open/merg...
+23 Scenario inputs (6-8) : Analytics request executes...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### Insights_UI
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Successful unrestricted res...
+15 Scenario inputs (1-2) : User chooses Open Project S...
+17 Scenario inputs (3-5) : API fails or access is...
+18 Scenario inputs (3-5) : Repository is linked but all...
+19 Scenario inputs (3-5) : Member without repository m...
+21 Scenario inputs (6-8) : No current repository exist...
+22 Scenario inputs (6-8) : Contribution operation is p...
+23 Scenario inputs (6-8) : Switch account or project w...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### Insights_Charts
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Range contains exactly 14 UTC...
+15 Scenario inputs (1-2) : A short range includes four...
+17 Scenario inputs (3-5) : Long calendar spans a month...
+18 Scenario inputs (3-5) : Valid Pulse categories sum...
+19 Scenario inputs (3-5) : Category sum is inconsisten...
+21 Scenario inputs (6-8) : Contributor rows include ma...
+22 Scenario inputs (6-8) : 390px viewport with a 366-day...
+23 Scenario inputs (6-8) : 1440/768/390px viewports; k...
+25 Test specification : See case ID note
+26 Test specification : No Production execution
+### Company_List_Jobs
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Valid status Published, keyword w...
+15 Scenario inputs (1-2) : No status or keyword; valid page...
+17 Scenario inputs (3-5) : Status Expired with both explicit...
+18 Scenario inputs (3-5) : page is 0.
+19 Scenario inputs (3-5) : pageSize is 101.
+21 Scenario inputs (6-8) : Keyword exceeds 100 characters.
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Company_Get_Job
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Request an owned job with four ap...
+15 Scenario inputs (1-2) : Request an owned job with no appl...
+17 Scenario inputs (3-5) : Request a job owned by another Pa...
+18 Scenario inputs (3-5) : Request an unknown job ID.
+19 Scenario inputs (3-5) : Caller account is inactive or not...
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Company_Create_Job
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Valid Draft request with title, d...
+15 Scenario inputs (1-2) : Valid Published request from veri...
+17 Scenario inputs (3-5) : Published request from Partner wi...
+18 Scenario inputs (3-5) : Min salary exceeds max salary or...
+19 Scenario inputs (3-5) : Request repeats the same skill or...
+21 Scenario inputs (6-8) : Published deadline is in the past...
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Company_Update_Job
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Update a Draft job with valid fie...
+15 Scenario inputs (1-2) : Update an upcoming Published job...
+17 Scenario inputs (3-5) : Published job has already started...
+18 Scenario inputs (3-5) : Published job has started or is w...
+19 Scenario inputs (3-5) : Update an ID owned by another Par...
+21 Scenario inputs (6-8) : Published update has invalid sala...
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Company_Update_Job_Status
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Change owned Draft job to Closed.
+15 Scenario inputs (1-2) : Publish a verified Partner job wi...
+17 Scenario inputs (3-5) : Publish while Partner is not appr...
+18 Scenario inputs (3-5) : Publish with deadline at or befor...
+19 Scenario inputs (3-5) : Publish with StartAt less than fi...
+21 Scenario inputs (6-8) : Publish with StartAt minute not d...
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Company_List_Applicants
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Owned job has multiple applicants...
+15 Scenario inputs (1-2) : Owned job has no applications.
+17 Scenario inputs (3-5) : Job belongs to another Partner.
+18 Scenario inputs (3-5) : Unknown job ID.
+19 Scenario inputs (3-5) : One student has two application r...
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Company_Update_Applicant_Status
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Latest application is Pending and...
+15 Scenario inputs (1-2) : Latest application is Viewed and...
+17 Scenario inputs (3-5) : Latest application changes from I...
+18 Scenario inputs (3-5) : Attempt to update an older round...
+19 Scenario inputs (3-5) : Attempt backward, same-state, ter...
+21 Scenario inputs (6-8) : Application does not belong to th...
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Company_Delete_Job
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Owned job has no applications and...
+15 Scenario inputs (1-2) : Job has at least one application.
+17 Scenario inputs (3-5) : Job is saved by at least one stud...
+18 Scenario inputs (3-5) : Job ID belongs to another Partner.
+19 Scenario inputs (3-5) : Unknown job ID.
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Student_List_Opportunities
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : view=all, sort=deadline, no filte...
+15 Scenario inputs (1-2) : Search keyword matches title, des...
+17 Scenario inputs (3-5) : view=saved and a selected work type.
+18 Scenario inputs (3-5) : view=applied with prior submissions.
+19 Scenario inputs (3-5) : view outside all/saved/applied or...
+21 Scenario inputs (6-8) : page < 1, pageSize > 50, invalid...
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Student_Get_Opportunity
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Job is Published, started and not...
+15 Scenario inputs (1-2) : Job has no deadline and is Publis...
+17 Scenario inputs (3-5) : Job is Draft, Closed, not started...
+18 Scenario inputs (3-5) : Job is closed or expired but this...
+19 Scenario inputs (3-5) : Student profile does not exist.
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Student_Get_Company_Profile
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Open opportunity belongs to a Par...
+15 Scenario inputs (1-2) : Partner has multiple open jobs an...
+17 Scenario inputs (3-5) : Opportunity is no longer open but...
+18 Scenario inputs (3-5) : Opportunity is closed and student...
+19 Scenario inputs (3-5) : Student profile is missing.
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Student_Get_Submitted_Applicati
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Student has multiple rounds for t...
+15 Scenario inputs (1-2) : Snapshot JSON has no portfolio pr...
+17 Scenario inputs (3-5) : Snapshot JSON is malformed.
+18 Scenario inputs (3-5) : Student has not applied to this job.
+19 Scenario inputs (3-5) : Other students have applications,...
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Student_Save_Opportunity
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Student saves an open Published j...
+15 Scenario inputs (1-2) : Student saves the same open job a...
+17 Scenario inputs (3-5) : Job has not started yet.
+18 Scenario inputs (3-5) : Job is Closed, Draft or expired.
+19 Scenario inputs (3-5) : Student profile is missing.
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Student_Unsave_Opportunity
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Student has saved the requested job.
+15 Scenario inputs (1-2) : Student has not saved the request...
+17 Scenario inputs (3-5) : Student unsaves a job that is no...
+18 Scenario inputs (3-5) : Student profile is missing.
+19 Scenario inputs (3-5) : Same unsave request is repeated.
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Student_Apply_Opportunity
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Open job, no prior application, c...
+15 Scenario inputs (1-2) : Cover message is exactly 300 char...
+17 Scenario inputs (3-5) : Cover message is 301 characters.
+18 Scenario inputs (3-5) : Latest prior application is Rejec...
+19 Scenario inputs (3-5) : Latest prior application is Pendi...
+21 Scenario inputs (6-8) : Job is Draft, not started, expire...
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Company_Update_Profile
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Valid organization name, PartnerT...
+15 Scenario inputs (1-2) : Website list has exactly 10 valid...
+17 Scenario inputs (3-5) : Website list contains 11 links or...
+18 Scenario inputs (3-5) : Invalid email, phone digit count...
+19 Scenario inputs (3-5) : Organization name is blank/over 2...
+21 Scenario inputs (6-8) : Verified company changes identity...
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Company_Public_Profile
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Read active Partner profile with...
+15 Scenario inputs (1-2) : Read active Student profile.
+17 Scenario inputs (3-5) : Read inactive account profile.
+18 Scenario inputs (3-5) : Read unknown profile ID.
+19 Scenario inputs (3-5) : Partner has no optional company c...
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Company_Get_Verification_Status
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Partner has no verification record.
+15 Scenario inputs (1-2) : Partner has Pending request with...
+17 Scenario inputs (3-5) : Partner has multiple records in d...
+18 Scenario inputs (3-5) : Latest record is Rejected or Canc...
+19 Scenario inputs (3-5) : Caller is not an active Partner o...
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Company_Submit_Verification
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Valid tax code/name and 1 HTTPS d...
+15 Scenario inputs (1-2) : Submit 10 valid HTTPS documents.
+17 Scenario inputs (3-5) : Submit zero documents or 11 docum...
+18 Scenario inputs (3-5) : Document URL is HTTP/relative/inv...
+19 Scenario inputs (3-5) : Tax code exceeds 50 or representa...
+21 Scenario inputs (6-8) : A request is already Pending or p...
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Company_Submit_Verification_For
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : Valid HTTPS URL supplied and no u...
+15 Scenario inputs (1-2) : Valid JPG/PNG/PDF upload with mat...
+17 Scenario inputs (3-5) : Both URL and file supplied, or ne...
+18 Scenario inputs (3-5) : Upload is empty or larger than 5 MB.
+19 Scenario inputs (3-5) : File extension, signature and con...
+21 Scenario inputs (6-8) : Document type/name invalid or tax...
+25 Test specification : See case ID note
+26 Test specification : No production execution
+### Company_Submit_Verification_Doc
+11 Precondition : Synthetic fixtures only
+12 Precondition : Isolated test environment
+14 Scenario inputs (1-2) : One URL document and one valid up...
+15 Scenario inputs (1-2) : Documents reference every uploade...
+17 Scenario inputs (3-5) : Document count is zero or greater...
+18 Scenario inputs (3-5) : Document specifies both URL and F...
+19 Scenario inputs (3-5) : File index is negative/out of ran...
+21 Scenario inputs (6-8) : URL is not HTTPS or uploaded file...
+25 Test specification : See case ID note
+26 Test specification : No production execution

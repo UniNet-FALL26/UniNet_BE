@@ -14,6 +14,8 @@ public sealed class ProfileController(ProfileService profiles, AuthService auth,
     public Task<AccountResponse> Me(CancellationToken ct) => auth.Me(AccountId, ct);
     [HttpGet("public/{profileId:guid}")]
     public Task<PublicRoleProfileResponse> Public(Guid profileId, CancellationToken ct) => profiles.Public(profileId, ct);
+    [HttpGet("assessor/{profileId:guid}")]
+    public Task<AssessorPublicProfileResponse> GetAssessor(Guid profileId, CancellationToken ct) => profiles.GetAssessorProfileAsync(profileId, AccountId, ct);
     [HttpGet("portfolio/me")]
     public Task<PortfolioResponse> PortfolioMe(CancellationToken ct) => portfolio.Me(AccountId, ct);
     [Authorize(Roles = "Student"), HttpGet("portfolio/me/eligible-projects")]

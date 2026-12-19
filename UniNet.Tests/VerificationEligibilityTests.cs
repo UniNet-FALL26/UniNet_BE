@@ -89,7 +89,7 @@ public sealed partial class ProjectVerificationTests
         await f.PayAsync(id, f.Owner);
         var now = DateTimeOffset.UtcNow;
         await PrepareOverdueAsync(f, id, now.AddHours(-48));
-        f.Db.Accounts.Add(Fixture.Account("Replacement", AccountRole.Assessor));
+        f.AddMatchingAssessor("Replacement");
         await f.Db.SaveChangesAsync();
         var tasks = new VerificationDeadlineTasks(f.Db, f.Configuration);
         await tasks.MarkOverdueAndEscalateAsync(now, default);

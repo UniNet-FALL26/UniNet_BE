@@ -116,14 +116,8 @@ public sealed class VerificationDeadlineTasks(UniNetDbContext db, ILogger<Verifi
             logger?.LogWarning("Report for assignment {AssignmentId} escalated at {EscalatedAt}", a.Id, a.EscalatedAt);
             var admin = await db.UserProfiles.Where(p => p.Account.Role == AccountRole.Admin && p.Account.Status == AccountStatus.Active)
                 .OrderBy(p => p.Id).FirstOrDefaultAsync(ct);
-            var replacement = await db.UserProfiles.Where(p => p.Account.Role == AccountRole.Assessor && p.Account.Status == AccountStatus.Active &&
-                p.Id != v.RequestByUserId && p.Id != v.Project.CreatorId &&
-                !db.ProjectMembers.Any(m => m.ProjectId == v.ProjectId && m.UserId == p.Id) &&
-                !db.VerificationAssignments.Any(old => old.ProjectVerificationId == v.Id && old.AssignedToUserId == p.Id) &&
-                !db.VerificationAssignments.Any(active => active.AssignedToUserId == p.Id &&
-                    (active.Status == VerificationAssignmentStatus.Assigned || active.Status == VerificationAssignmentStatus.Overdue) &&
-                    active.ProjectVerification.Status == ProjectVerificationStatus.Pending))
-                .OrderBy(p => p.Id).FirstOrDefaultAsync(ct);
+            var candidates = await VerificationAvailabilityCalendar.AssignmentCandidatesAsync(db, v, true, now, ct);
+            var replacement = candidates.Count == 0 ? null : await db.UserProfiles.SingleAsync(p => p.Id == candidates[0], ct);
             var eligible = true;
             try { await new VerificationEligibility(db).RequireCaseAsync(v, ct); }
             catch (UniNet.Application.ProjectVerificationException) { eligible = false; }
@@ -134,10 +128,8 @@ public sealed class VerificationDeadlineTasks(UniNetDbContext db, ILogger<Verifi
                 !t.RefundTransactions.Any(r => r.Status == PaymentStatus.Pending || r.Status == PaymentStatus.Success), ct);
             if (eligible && admin != null && replacement != null)
             {
-                var next = new VerificationAssignment { Id = Guid.NewGuid(), ProjectVerificationId = v.Id, ProjectVerification = v,
-                    AssignedToUserId = replacement.Id, AdminId = admin.Id, Status = VerificationAssignmentStatus.Assigned,
-                    AssignedAt = now, AssignmentDueAt = now.AddHours(48), ReportDueAt = now.AddHours(48), CreatedAt = now, UpdatedAt = now };
-                db.VerificationAssignments.Add(next);
+                var assignments = new AssignmentService(db);
+                var next = assignments.AddAssignment(v, replacement, admin, now);
                 a.Status = VerificationAssignmentStatus.Cancelled; a.ReplacedAt = now; a.ReplacedBy = next;
                 a.ReplacementReason = "SYSTEM: report missing after deadline and overdue escalation";
                 logger?.LogWarning("Assignment {AssignmentId} replaced by {ReplacementId} after overdue escalation", a.Id, next.Id);

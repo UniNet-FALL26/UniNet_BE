@@ -274,6 +274,46 @@ public sealed partial class ProjectVerificationTests
     }
 
     [Fact]
+    public async Task DynamicCapacityAllowsDifferentSpecializationsAtSameTime()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var otherSpecialization = new Specialization { Code = "SEC", Name = "Security" };
+        var specialist = Fixture.Account("Security assessor", AccountRole.Assessor);
+        var project = Fixture.ProjectFor(f.Other);
+        project.Specialization = otherSpecialization;
+        project.SpecializationId = otherSpecialization.Id;
+        f.Db.Accounts.Add(specialist);
+        f.Db.AssessorSpecializations.Add(new() { Assessor = specialist.Profile!, Specialization = otherSpecialization });
+        f.Db.Projects.Add(project);
+        await f.Db.SaveChangesAsync();
+        var first = (await f.CreateVerificationAsync()).Verification.Id;
+        var second = (await f.Service.CreateAsync(project.Id, f.Other.Id, new(f.Package.Id))).Verification.Id;
+        var slot = Fixture.Slot();
+        await f.Service.ScheduleMeetingAsync(first, f.Owner.Id, slot);
+        Assert.Equal(1, Assert.Single((await f.Service.GetAvailableMeetingSlotsAsync(second, f.Other.Id, slot.StartAt, slot.EndAt)).Slots).RemainingCapacity);
+        await f.Service.ScheduleMeetingAsync(second, f.Other.Id, slot);
+        Assert.Equal(specialist.Profile!.Id, (await f.Db.ProjectVerifications.SingleAsync(v => v.Id == second)).ReservedVerificatorUserId);
+    }
+
+    [Fact]
+    public async Task WorkloadPrefersAssessorWithFewerActiveHoldsEvenAtNonOverlappingTimes()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var first = (await f.CreateVerificationAsync()).Verification.Id;
+        var second = (await f.CreateOtherVerificationAsync()).Verification.Id;
+        var original = await f.Db.UserProfiles.SingleAsync(p => p.Account.Role == AccountRole.Assessor);
+        var next = f.AddMatchingAssessor("Less busy");
+        await f.Db.SaveChangesAsync();
+        var slot = Fixture.Slot();
+        Assert.Equal(2, Assert.Single((await f.Service.GetAvailableMeetingSlotsAsync(first, f.Owner.Id, slot.StartAt, slot.EndAt)).Slots).RemainingCapacity);
+        await f.Service.ScheduleMeetingAsync(first, f.Owner.Id, slot);
+        await f.Service.ScheduleMeetingAsync(second, f.Other.Id, new(slot.EndAt, slot.EndAt.AddHours(1)));
+        var cases = await f.Db.ProjectVerifications.ToListAsync();
+        Assert.Equal(original.Id, cases.Single(v => v.Id == first).ReservedVerificatorUserId);
+        Assert.Equal(next.Profile!.Id, cases.Single(v => v.Id == second).ReservedVerificatorUserId);
+    }
+
+    [Fact]
     public async Task SlotsValidateNoticeHoursDurationAndNormalizeUtc()
     {
         await using var f = await Fixture.CreateAsync();
@@ -410,6 +450,13 @@ public sealed partial class ProjectVerificationTests
         public Project Project { get; } = project;
         public Package Package { get; } = package;
         public ProjectVerificationService Service { get; } = new(db, configuration);
+        public Account AddMatchingAssessor(string name)
+        {
+            var account = Account(name, AccountRole.Assessor);
+            Db.Accounts.Add(account);
+            Db.AssessorSpecializations.Add(new() { Assessor = account.Profile!, SpecializationId = Project.SpecializationId!.Value });
+            return account;
+        }
         public static Account Account(string name, AccountRole role = AccountRole.Student) => new()
         {
             Email = name + "@test.com", Role = role,

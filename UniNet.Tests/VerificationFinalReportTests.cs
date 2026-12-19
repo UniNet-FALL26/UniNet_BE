@@ -123,8 +123,7 @@ public sealed partial class ProjectVerificationTests
     public async Task SuitableReplacementStaffCanBeListedDuringMeeting()
     {
         await using var f = await Fixture.CreateAsync(); var data = await PrepareFinalReportAsync(f);
-        var next = Fixture.Account("Replacement candidate", AccountRole.Assessor);
-        f.Db.Accounts.Add(next);
+        var next = f.AddMatchingAssessor("Replacement candidate");
         (await f.Db.ProjectVerifications.SingleAsync()).MeetingEndAt = null;
         await f.Db.SaveChangesAsync();
         var service = new AssignmentService(f.Db, f.Configuration);
@@ -140,7 +139,7 @@ public sealed partial class ProjectVerificationTests
     public async Task ReplacedStaffCannotSubmitButNewStaffCanFinishAfterMeeting()
     {
         await using var f = await Fixture.CreateAsync(); var data = await PrepareFinalReportAsync(f);
-        var next = Fixture.Account("NewStaff", AccountRole.Assessor); f.Db.Accounts.Add(next); await f.Db.SaveChangesAsync();
+        var next = f.AddMatchingAssessor("NewStaff"); await f.Db.SaveChangesAsync();
         var replacement = await new AssignmentService(f.Db, f.Configuration).ReplaceVerificatorAsync(data.Assignment, f.Other.Id,
             new(next.Profile!.Id, "Reassign before report"));
         var error = await Assert.ThrowsAsync<ReportException>(() => new ReportService(f.Db).SubmitAsync(data.Staff.AccountId, FinalReport(data.Assignment)));
@@ -205,7 +204,7 @@ public sealed partial class ProjectVerificationTests
         await using var f = await Fixture.CreateAsync(); var id = (await f.CreateVerificationAsync()).Verification.Id;
         await f.PayAsync(id, f.Owner); var now = DateTimeOffset.UtcNow;
         await PrepareOverdueAsync(f, id, now.AddHours(-48));
-        f.Db.Accounts.Add(Fixture.Account("Replacement", AccountRole.Assessor)); await f.Db.SaveChangesAsync();
+        f.AddMatchingAssessor("Replacement"); await f.Db.SaveChangesAsync();
         await f.Db.Database.ExecuteSqlRawAsync("DROP TABLE Notifications");
         var tasks = new VerificationDeadlineTasks(f.Db, f.Configuration);
         await tasks.MarkOverdueAndEscalateAsync(now, default); await tasks.MarkOverdueAndEscalateAsync(now.AddHours(24), default);
