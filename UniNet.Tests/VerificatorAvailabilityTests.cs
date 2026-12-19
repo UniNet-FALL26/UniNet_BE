@@ -91,6 +91,26 @@ public sealed partial class ProjectVerificationTests
     }
 
     [Fact]
+    public async Task ManualAssignmentRejectsUnmatchedAndPermissionRevokedAssessors()
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Other.Role = AccountRole.Admin;
+        var wrong = Fixture.Account("Wrong specialization", AccountRole.Assessor);
+        f.Db.Accounts.Add(wrong);
+        var denied = f.AddMatchingAssessor("Revoked permission");
+        f.Db.Set<NotificationPermissionOverride>().Add(new() { AccountId = denied.Id,
+            Permission = NotificationPermissionPolicy.EvidenceReview, IsGranted = false });
+        await f.Db.SaveChangesAsync();
+        var id = (await f.CreateVerificationAsync()).Verification.Id;
+        await f.PayAsync(id, f.Owner);
+        var service = new AssignmentService(f.Db);
+        Assert.Single(await service.GetSuitableVerificatorsAsync(id, f.Other.Id));
+        foreach (var staff in new[] { wrong, denied })
+            Assert.Equal("VERIFICATOR_UNAVAILABLE", (await Assert.ThrowsAsync<AssignmentException>(() =>
+                service.CreateAsync(f.Other.Id, new(id, staff.Profile!.Id)))).Code);
+    }
+
+    [Fact]
     public async Task StudentCanReserveAnOffGridSlotAnchoredToAssessorAvailability()
     {
         await using var f = await Fixture.CreateAsync();
@@ -135,7 +155,8 @@ public sealed partial class ProjectVerificationTests
     public async Task NamedResourcePreventsDoubleBookingEvenWhenGlobalCapacityIsHigher()
     {
         await using var f = await Fixture.CreateAsync();
-        f.Configuration["ProjectVerification:Capacity"] = "2";
+        // Legacy configuration must not cap dynamic assessor capacity.
+        f.Configuration["ProjectVerification:Capacity"] = "1";
         var staff = await ClearCalendarAsync(f);
         var service = new VerificatorAvailabilityService(f.Db);
         var slot = Fixture.Slot();
@@ -189,6 +210,7 @@ public sealed partial class ProjectVerificationTests
         var next = Fixture.Account("Next", AccountRole.Assessor);
         next.Profile!.VerificatorAvailabilities.Clear();
         f.Db.Accounts.Add(next);
+        f.Db.AssessorSpecializations.Add(new() { Assessor = next.Profile, SpecializationId = f.Project.SpecializationId!.Value });
         await f.Db.SaveChangesAsync();
         Assert.Equal("VERIFICATOR_UNAVAILABLE", (await Assert.ThrowsAsync<AssignmentException>(() =>
             assignments.ReplaceVerificatorAsync(assigned.Id, f.Other.Id, new(next.Profile.Id, "Change staff")))).Code);

@@ -158,7 +158,7 @@ public sealed partial class ProjectVerificationTests
         await f.PayAsync(id, f.Owner);
         var now = DateTimeOffset.UtcNow;
         var original = await PrepareOverdueAsync(f, id, now.AddHours(-48));
-        f.Db.Accounts.Add(Fixture.Account("Replacement", AccountRole.Assessor));
+        f.AddMatchingAssessor("Replacement");
         await f.Db.SaveChangesAsync();
         var noticeCount = await f.Db.Set<VerificationNotification>().CountAsync();
         var tasks = new VerificationDeadlineTasks(f.Db, f.Configuration);
@@ -173,6 +173,8 @@ public sealed partial class ProjectVerificationTests
         var assignments = await f.Db.VerificationAssignments.AsNoTracking().ToListAsync();
         Assert.Equal(2, assignments.Count);
         Assert.Equal(VerificationAssignmentStatus.Cancelled, assignments.Single(a => a.Id == original.Id).Status);
+        Assert.Equal(assignments.Single(a => a.Id != original.Id).AssignedToUserId,
+            (await f.Db.ProjectVerifications.AsNoTracking().SingleAsync()).ReservedVerificatorUserId);
         await tasks.RefundTimeoutsAsync(now.AddHours(71), default);
         Assert.Empty(await f.Db.RefundTransactions.ToListAsync());
         await tasks.RefundTimeoutsAsync(now.AddHours(72), default);
@@ -186,6 +188,8 @@ public sealed partial class ProjectVerificationTests
         var id = (await f.CreateVerificationAsync()).Verification.Id;
         var now = DateTimeOffset.UtcNow;
         var a = await PrepareOverdueAsync(f, id, now.AddHours(-48));
+        f.Db.Accounts.Add(Fixture.Account("Wrong specialization", AccountRole.Assessor));
+        await f.Db.SaveChangesAsync();
         var noticeCount = await f.Db.Set<VerificationNotification>().CountAsync();
         var tasks = new VerificationDeadlineTasks(f.Db, f.Configuration);
         await tasks.MarkOverdueOrReplaceAsync(a.Id, now, default);

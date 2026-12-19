@@ -12,6 +12,7 @@ public sealed class ProjectVerificationPolicy
     public TimeOnly? WorkdayEnd { get; set; }
     public int SlotMinutes { get; set; }
     public int? SlotStepMinutes { get; set; }
+    // Retained for compatibility with older config files; capacity is derived from free assessors.
     public int Capacity { get; set; }
     public int? MinimumNoticeMinutes { get; set; }
     public int MaxAdvanceDays { get; set; }
@@ -34,7 +35,7 @@ public sealed class ProjectVerificationPolicy
     {
         if (string.IsNullOrWhiteSpace(TimeZoneId) || WorkingDays.Length == 0 ||
             WorkingDays.Any(d => !Enum.IsDefined(d)) || !WorkdayStart.HasValue || !WorkdayEnd.HasValue ||
-            WorkdayEnd <= WorkdayStart || SlotMinutes is < 1 or > 480 || Capacity is < 1 or > 100 ||
+            WorkdayEnd <= WorkdayStart || SlotMinutes is < 1 or > 480 ||
             SlotStepMinutes is < 1 or > 480 ||
             !MinimumNoticeMinutes.HasValue || MinimumNoticeMinutes is < 0 or > 525600 || MaxAdvanceDays is < 1 or > 365 ||
             (WorkdayEnd.Value.ToTimeSpan() - WorkdayStart.Value.ToTimeSpan()).TotalMinutes < SlotMinutes)
@@ -45,7 +46,7 @@ public sealed class ProjectVerificationPolicy
     }
 
     private static ProjectVerificationException MissingPolicy() => new("MEETING_POLICY_NOT_CONFIGURED",
-        "Configure the approved meeting timezone, working days/hours, slot duration and step, capacity, notice and booking horizon.", 503);
+        "Configure the approved meeting timezone, working days/hours, slot duration and step, notice and booking horizon.", 503);
 
     public IEnumerable<(DateTimeOffset Start, DateTimeOffset End)> GenerateSlots(
         DateTimeOffset from, DateTimeOffset to, DateTimeOffset now, TimeZoneInfo zone,

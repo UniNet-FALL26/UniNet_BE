@@ -60,6 +60,9 @@ public sealed partial class ProjectVerificationTests
         await AssertProjectError("FORBIDDEN", () => service.MatchAsync(f.Owner.Id, f.Project.Id));
         await AssertProjectError("FORBIDDEN", () => service.SetAssessorAsync(f.Owner.Id, f.Other.Profile!.Id, new([]), default));
         f.Other.Role = AccountRole.Admin;
+        // This scenario explicitly tests a project without a specialization; the shared fixture seeds one.
+        f.Project.SpecializationId = null;
+        f.Project.Specialization = null;
         await f.Db.SaveChangesAsync();
         await AssertProjectError("SPECIALIZATION_REQUIRED", () => service.MatchAsync(f.Other.Id, f.Project.Id));
         await AssertProjectError("INVALID_PAGINATION", () => service.MatchAsync(f.Other.Id, f.Project.Id, 0));

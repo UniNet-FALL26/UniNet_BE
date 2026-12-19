@@ -157,14 +157,11 @@ public sealed class AssignmentService(UniNetDbContext db) : IAssignmentService
         }
         var verification = await GetSchedulableVerificationAsync(projectVerificationId, ct,
             replacement: replaced != null);
-        var candidates = AvailableVerificators(verification, replaceAssignmentId);
-        if (replaced != null)
-        {
-            var currentUserId = replaced.AssignedToUserId;
-            candidates = candidates.Where(p => p.Id != currentUserId);
-        }
-        return await candidates.OrderBy(p => p.FullName).ThenBy(p => p.Id)
-            .Select(p => new SuitableVerificatorResponse(p.Id, p.FullName)).ToListAsync(ct);
+        var candidates = await VerificationAvailabilityCalendar.AssignmentCandidatesAsync(db, verification,
+            replaced != null, DateTimeOffset.UtcNow, ct);
+        var users = await db.UserProfiles.Where(p => candidates.Contains(p.Id))
+            .Select(p => new SuitableVerificatorResponse(p.Id, p.FullName)).ToDictionaryAsync(p => p.UserId, ct);
+        return candidates.Select(id => users[id]).ToList();
     }
 
     private IQueryable<VerificationAssignment> AssignmentQuery() => db.VerificationAssignments
@@ -209,13 +206,15 @@ public sealed class AssignmentService(UniNetDbContext db) : IAssignmentService
         return verification;
     }
 
-    private IQueryable<UserProfile> AvailableVerificators(ProjectVerification v, Guid? excludeAssignmentId) =>
-        VerificationAvailabilityCalendar.AvailableUsers(db, v, excludeAssignmentId);
-
     private async Task<UserProfile> GetAvailableVerificatorAsync(Guid id, ProjectVerification v,
-        Guid? excludeAssignmentId, CancellationToken ct) =>
-        await AvailableVerificators(v, excludeAssignmentId).FirstOrDefaultAsync(p => p.Id == id, ct)
-        ?? throw new AssignmentException("VERIFICATOR_UNAVAILABLE", "Verificator is inactive, ineligible or has a conflicting schedule.", 409);
+        Guid? excludeAssignmentId, CancellationToken ct)
+    {
+        var candidates = await VerificationAvailabilityCalendar.AssignmentCandidatesAsync(db, v,
+            excludeAssignmentId.HasValue, DateTimeOffset.UtcNow, ct);
+        if (!candidates.Contains(id))
+            throw new AssignmentException("VERIFICATOR_UNAVAILABLE", "Verificator is inactive, ineligible or has a conflicting schedule.", 409);
+        return await db.UserProfiles.SingleAsync(p => p.Id == id, ct);
+    }
 
     internal async Task AssignConfirmedBookingAsync(ProjectVerification verification, DateTimeOffset now, CancellationToken ct)
     {
@@ -224,7 +223,7 @@ public sealed class AssignmentService(UniNetDbContext db) : IAssignmentService
         await EnqueueAssignmentAsync(assignment, user.AccountId, null, ct);
     }
 
-    private VerificationAssignment AddAssignment(ProjectVerification v, UserProfile user, UserProfile? admin, DateTimeOffset now)
+    internal VerificationAssignment AddAssignment(ProjectVerification v, UserProfile user, UserProfile? admin, DateTimeOffset now)
     {
         var assignment = new VerificationAssignment
         {

@@ -23,6 +23,10 @@ public sealed record AssessorProfileDetails(string? JobTitle, string? CompanyNam
     string? Education, string? University, string? LinkedInUrl, string? GitHubUrl, string? PortfolioUrl);
 public sealed record AssessorProfileRequest(string FullName, string? Nickname, string? AvatarUrl, string? CoverUrl, string? Bio,
     string? ContactEmail, string? Phone, string? Address, AssessorProfileDetails? AssessorJson);
+public sealed record AssessorPublicProfileResponse(Guid Id, Guid AccountId, AccountRole Role, string FullName,
+    string Nickname, string? AvatarUrl, string? CoverUrl, string? Bio, string? ContactEmail, string? Phone,
+    string? Address, bool IsVerified, AssessorProfileDetails? AssessorJson,
+    IReadOnlyList<SpecializationResponse> Specializations, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 public record ProfileResponse(Guid Id, string FullName, string Nickname, string? OrganizationName, string? AvatarUrl, string? CoverUrl, string? Bio, string? UniversityName, string? Major, string? StudentCode, PartnerType? PartnerType, string? Industry, string? Website, string? ContactEmail, string? Phone, string? Address, bool IsVerified)
 {
     public string DisplayName => Nickname;

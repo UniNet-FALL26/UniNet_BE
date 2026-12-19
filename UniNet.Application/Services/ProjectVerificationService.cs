@@ -91,7 +91,7 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
         var calendar = await VerificationAvailabilityCalendar.LoadAsync(db, verification, from, to, ct);
         var slots = calendar.GenerateSlots(policy, from, to, now, zone)
             .Select(s => new VerificationMeetingSlotResponse(s.Start, s.End,
-                calendar.Remaining(verification.Project.CreatorId, s.Start, s.End, policy.Capacity)))
+                calendar.Remaining(verification.Project.CreatorId, s.Start, s.End)))
             .Where(s => s.RemainingCapacity > 0).ToList();
         return new(zone.Id, slots);
     }
@@ -114,7 +114,7 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
         Require(policy.GenerateSlots(start, end, now, zone, start, end).Any(s => s.Start == start && s.End == end),
             "INVALID_MEETING_SLOT", "The interval does not match an available slot in the meeting policy.");
         var calendar = await VerificationAvailabilityCalendar.LoadAsync(db, verification, start, end, ct);
-        Require(calendar.Remaining(verification.Project.CreatorId, start, end, policy.Capacity) > 0,
+        Require(calendar.Remaining(verification.Project.CreatorId, start, end) > 0,
             "MEETING_SLOT_UNAVAILABLE", "The slot is full or conflicts with another meeting of this leader.", 409);
         // Repeating the same active hold cannot extend its deadline indefinitely.
         if (verification.BookingStatus == VerificationBookingStatus.Held && verification.ReservedUntil > now &&
@@ -235,7 +235,7 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
         var leaderId = await db.Projects.Where(p => p.Id == verification.ProjectId).Select(p => p.CreatorId).SingleAsync(ct);
         var calendar = await VerificationAvailabilityCalendar.LoadAsync(db, verification,
             verification.ScheduledStartAt!.Value, verification.ScheduledEndAt!.Value, ct);
-        if (calendar.Remaining(leaderId, verification.ScheduledStartAt.Value, verification.ScheduledEndAt.Value, policy.Capacity) <= 0)
+        if (calendar.Remaining(leaderId, verification.ScheduledStartAt.Value, verification.ScheduledEndAt.Value) <= 0)
             return false;
         var candidates = calendar.Candidates(verification.ScheduledStartAt.Value, verification.ScheduledEndAt.Value);
         verification.ReservedVerificatorUserId = candidates.First();

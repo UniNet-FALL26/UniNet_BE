@@ -14,6 +14,31 @@ public sealed class AssessorProfileTests
         new("Engineer", "Company", 7, ["Backend", "Cloud"], "Master", "University", "https://www.linkedin.com/in/expert", "https://github.com/expert", "https://expert.test"));
 
     [Fact]
+    public async Task ActiveStudentCanReadFullAssessorProfileAndSpecializationsButNotOtherRoles()
+    {
+        await using var connection = new SqliteConnection("Data Source=:memory:"); await connection.OpenAsync();
+        await using var db = new UniNetDbContext(new DbContextOptionsBuilder<UniNetDbContext>().UseSqlite(connection).Options);
+        await db.Database.EnsureCreatedAsync();
+        var assessor = new Account { Email = "private-login@example.test", Role = AccountRole.Assessor, Profile = new() { FullName = "Expert", Nickname = "expert", IsVerified = true } };
+        var student = new Account { Email = "student@example.test", Role = AccountRole.Student, Profile = new() { FullName = "Student", Nickname = "student" } };
+        db.AddRange(assessor, student);
+        db.AssessorSpecializations.Add(new() { Assessor = assessor.Profile!, Specialization = new() { Code = "IT", Name = "Software Engineering" } });
+        await db.SaveChangesAsync();
+        var service = new ProfileService(db);
+        await service.Assessor(assessor.Id, Request(), default);
+        var profile = await service.GetAssessorProfileAsync(assessor.Profile!.Id, student.Id, default);
+        Assert.Equal(assessor.Profile.Id, profile.Id);
+        Assert.Equal(Request().ContactEmail, profile.ContactEmail);
+        Assert.Equivalent(Request().AssessorJson, profile.AssessorJson);
+        Assert.Equal("IT", Assert.Single(profile.Specializations).Code);
+        Assert.True(profile.IsVerified);
+        Assert.DoesNotContain("private-login@example.test", System.Text.Json.JsonSerializer.Serialize(profile));
+        Assert.Equal(404, (await Assert.ThrowsAsync<AuthException>(() => service.GetAssessorProfileAsync(student.Profile!.Id, student.Id, default))).Status);
+        assessor.Status = AccountStatus.Suspended; await db.SaveChangesAsync();
+        Assert.Equal(404, (await Assert.ThrowsAsync<AuthException>(() => service.GetAssessorProfileAsync(assessor.Profile.Id, student.Id, default))).Status);
+    }
+
+    [Fact]
     public async Task AllFieldsRoundTripAndClearingPreservesCommonIdentityAndOtherUsers()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:"); await connection.OpenAsync();
