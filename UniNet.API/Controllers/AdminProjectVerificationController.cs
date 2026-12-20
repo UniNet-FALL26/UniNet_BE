@@ -30,6 +30,13 @@ public sealed class AdminProjectVerificationController(IAdminProjectVerification
         [FromServices] TransactionService transactions, CancellationToken ct)
         => transactions.ReconcileForAdminAsync(verificationId, transactionId, AccountId, ct);
 
+    [HttpPost("{verificationId:guid}/cancel-and-refund")]
+    public async Task<IActionResult> CancelAndRefund(Guid verificationId, [FromServices] VerificationDeadlineTasks tasks, CancellationToken ct)
+    {
+        await tasks.RefundTimeoutAsync(verificationId, DateTimeOffset.UtcNow, ct, AccountId);
+        return NoContent();
+    }
+
     [HttpGet("pending-assignment")]
     public Task<ProjectVerificationsResponse> PendingAssignment([FromQuery] int page = 1,
         [FromQuery] int pageSize = 10, CancellationToken ct = default)
@@ -47,14 +54,5 @@ public sealed class AdminProjectVerificationController(IAdminProjectVerification
     [HttpGet("{verificationId:guid}/reports")]
     public Task<List<VerificationReportResponse>> Reports(Guid verificationId, CancellationToken ct)
         => service.GetReportsAsync(verificationId, AccountId, ct);
-
-    [HttpGet("{verificationId:guid}/refunds")]
-    public Task<List<VerificationRefundResponse>> Refunds(Guid verificationId, CancellationToken ct)
-        => service.GetRefundsAsync(verificationId, AccountId, ct);
-
-    [HttpPost("{verificationId:guid}/refunds")]
-    public async Task<ActionResult<VerificationRefundResponse>> CreateRefund(Guid verificationId,
-        CreateVerificationRefundRequest request, CancellationToken ct)
-        => CreatedAtAction(nameof(Refunds), new { verificationId }, await service.CreateRefundAsync(verificationId, AccountId, request, ct));
 
 }

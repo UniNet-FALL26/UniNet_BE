@@ -872,6 +872,7 @@ public sealed partial class UniNetDbContext(DbContextOptions<UniNetDbContext> op
             e.HasKey(x => x.Id);
             e.Property(x => x.Status).HasConversion<short>().IsRequired();
             e.Property(x => x.ReplacementReason).HasColumnType("text");
+            e.Property(x => x.CancelledReason).HasColumnType("text");
             e.Property(x => x.AssignedAt).IsRequired();
             e.Property(x => x.CreatedAt).IsRequired();
             e.Property(x => x.UpdatedAt).IsRequired();

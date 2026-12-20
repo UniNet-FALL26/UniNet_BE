@@ -6,6 +6,7 @@ namespace UniNet.Application;
 
 public record CreateAssignmentRequest(Guid ProjectVerificationId, Guid AssignedToUserId);
 public record ReplaceVerificatorRequest(Guid AssignedToUserId, string Reason);
+public record CancelAssignmentRequest(string Reason);
 public enum AssignmentAction { StartMeeting, EndMeeting, Complete }
 public record UpdateAssignmentRequest(AssignmentAction Action);
 public record AssignmentResponse(Guid Id, Guid ProjectVerificationId, Guid AssignedToUserId,
@@ -13,7 +14,8 @@ public record AssignmentResponse(Guid Id, Guid ProjectVerificationId, Guid Assig
     DateTimeOffset? AssignmentDueAt, DateTimeOffset? ReportDueAt, DateTimeOffset? ReplacedAt,
     string? ReplacementReason, Guid? ReplacedById, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     DateTimeOffset? ScheduledStartAt, DateTimeOffset? ScheduledEndAt,
-    DateTimeOffset? MeetingStartAt, DateTimeOffset? MeetingEndAt, DateTimeOffset? CompletedAt = null);
+    DateTimeOffset? MeetingStartAt, DateTimeOffset? MeetingEndAt, DateTimeOffset? CompletedAt = null,
+    string? CancelledReason = null);
 public record AssignmentProjectResponse(Guid Id, string Title, string ProjectField, string Description,
     ProjectStatus Status, Guid? LeaderId, List<ProjectSkillInfo> Skills, List<ProjectMemberInfo> Members,
     ProjectLeaderInfo? Leader, Guid? OwnerUserId = null,

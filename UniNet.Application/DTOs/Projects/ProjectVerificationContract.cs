@@ -34,7 +34,7 @@ public record VerificationReportResponse(Guid Id, Guid AssignmentId, string? Fin
     string? Recommendations, DateTimeOffset SubmittedAt,
     ProjectVerificationStatus? Outcome = null, ProjectAssessmentResult? Assessment = null, Guid? SubmittedByUserId = null);
 public record VerificationAssignmentResponse(Guid Id, Guid AssignedToUserId, VerificationAssignmentStatus Status,
-    DateTimeOffset AssignedAt, VerificationReportResponse? Report, bool HasReportDraft = false);
+    DateTimeOffset AssignedAt, VerificationReportResponse? Report, bool HasReportDraft = false, string? CancelledReason = null, DateTimeOffset? UpdatedAt = null);
 public record VerificationPaymentResponse(Guid TransactionId, Guid PackageId, PaymentStatus Status,
     decimal Amount, DateTimeOffset? PaidAt, List<VerificationRefundResponse> Refunds,
     bool RequiresManualReview = false, string? FailureReason = null);

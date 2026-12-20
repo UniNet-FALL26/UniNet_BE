@@ -583,6 +583,27 @@ public sealed class ProjectHubTests
         Assert.DoesNotContain(stored.Details.Documents, file => file.Url.EndsWith("extra.pdf"));
     }
 
+    [Fact]
+    public async Task PartnerCanReadPublicEvidenceButCannotReadPrivateProjectOrMutate()
+    {
+        await using var f = await Fixture.Create();
+        var project = await f.Internal();
+        await f.Service.UpdateAsync(project.Id, f.Owner.Id, new() {
+            Details = project.Details with { Documents = [new("https://files.test/evidence.pdf", "Evidence", "document")] }
+        }, default);
+        f.Other.Role = AccountRole.Partner; f.Other.Status = AccountStatus.Active;
+        await f.Db.SaveChangesAsync();
+        var partnerView = await f.Service.GetAsync(project.Id, f.Other.Id, default);
+        Assert.Single(partnerView.Details.Documents);
+        Assert.Null(partnerView.ChatRoomId);
+        Assert.False(partnerView.IsOwner);
+        await Assert.ThrowsAsync<ProjectException>(() => f.Service.UpdateAsync(project.Id, f.Other.Id, new() { Title = "Not allowed" }, default));
+        var entity = await f.Db.Projects.SingleAsync(p => p.Id == project.Id);
+        entity.Visibility = ProjectVisibility.Private;
+        await f.Db.SaveChangesAsync();
+        Assert.Equal(404, (await Assert.ThrowsAsync<ProjectException>(() => f.Service.GetAsync(project.Id, f.Other.Id, default))).Status);
+    }
+
     private sealed class Fixture(SqliteConnection connection, UniNetDbContext db, Account owner, Account other, Account third) : IAsyncDisposable
     {
         public UniNetDbContext Db => db;

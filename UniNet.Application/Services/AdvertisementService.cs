@@ -401,19 +401,22 @@ public sealed class AdvertisementService(
         RequestRefundRequest request,
         CancellationToken ct = default)
     {
+        await using var dbTransaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
         var partnerProfile = await GetPartnerProfileAsync(accountId, ct);
 
         Require(!string.IsNullOrWhiteSpace(request.Reason) && request.Reason.Trim().Length <= 500,
             "INVALID_REFUND_REASON", "Vui lòng nhập lý do hoàn tiền (tối đa 500 ký tự).", 400);
-        Require(!string.IsNullOrWhiteSpace(request.ManualPayingAccount) && request.ManualPayingAccount.Trim().Length <= 255,
-            "INVALID_BANK_ACCOUNT", "Vui lòng cung cấp thông tin tài khoản ngân hàng nhận tiền hoàn.", 400);
-
         if (request.RequestKey.HasValue)
         {
             var existingByKey = await db.RefundTransactions.AsNoTracking()
                 .FirstOrDefaultAsync(r => r.RequestKey == request.RequestKey.Value, ct);
             if (existingByKey != null)
             {
+                Require(existingByKey.RequestedByUserId == partnerProfile.Id &&
+                    existingByKey.Reason == request.Reason.Trim() &&
+                    await db.Transactions.AnyAsync(t => t.Id == existingByKey.TransactionId &&
+                        t.AdvertisementTransaction != null && t.AdvertisementTransaction.CampaignId == campaignId, ct),
+                    "IDEMPOTENCY_CONFLICT", "Refund request key belongs to a different request.", 409);
                 return MapToRefundResponse(existingByKey);
             }
         }
@@ -426,7 +429,7 @@ public sealed class AdvertisementService(
             "CAMPAIGN_ALREADY_STARTED",
             "Chiến dịch đã từng phân phối nên không đủ điều kiện hoàn tiền.", 409);
 
-        var transaction = await db.Transactions.AsNoTracking()
+        var transaction = await db.Transactions
             .Where(t => t.AdvertisementTransaction != null
                      && t.AdvertisementTransaction.CampaignId == campaignId
                      && t.UserId == partnerProfile.Id
@@ -475,13 +478,15 @@ public sealed class AdvertisementService(
             Amount = transaction.Amount,
             PaymentProvider = transaction.PaymentMethod ?? "PayOS",
             Reason = request.Reason.Trim(),
-            ManualPayingAccount = request.ManualPayingAccount.Trim(),
+
             CreatedAt = now,
             UpdatedAt = now
         };
 
+        transaction.UpdatedAt = now;
         db.RefundTransactions.Add(refund);
         await db.SaveChangesAsync(ct);
+        await dbTransaction.CommitAsync(ct);
 
         return MapToRefundResponse(refund);
     }

@@ -44,7 +44,7 @@ public static class ProjectVerificationMapping
             verification.Assignments.OrderBy(a => a.AssignedAt).ThenBy(a => a.Id)
                 .Select(a => new VerificationAssignmentResponse(a.Id, a.AssignedToUserId, a.Status, a.AssignedAt,
                     a.Report == null ? null : ToReportResponse(a.Report),
-                    Services.ReportService.HasReadableDraft(a, verification))).ToList(),
+                    Services.ReportService.HasReadableDraft(a, verification), a.CancelledReason, a.UpdatedAt)).ToList(),
             verification.Transactions.OrderBy(v => v.CreatedAt).ThenBy(v => v.Id)
                 .Select(v => new VerificationPaymentResponse(v.Id, v.PackageId,
                     v.Status, v.Amount, v.PaidAt,

@@ -48,6 +48,10 @@ public sealed class AssignmentController(IAssignmentService assignments) : Contr
         return CreatedAtAction(nameof(GetAssignment), new { id = assignment.Id }, assignment);
     }
 
+    [HttpPost("{id:guid}/cancel"), Authorize(Roles = "Assessor")]
+    public Task<AssignmentResponse> Cancel(Guid id, CancelAssignmentRequest request, CancellationToken ct)
+        => assignments.CancelAsync(id, AccountId, request, ct);
+
     [HttpGet("availability"), Authorize(Roles = "Admin")]
     public Task<List<SuitableVerificatorResponse>> GetAvailability([FromQuery] Guid projectVerificationId,
         CancellationToken ct, [FromQuery] Guid? replaceAssignmentId = null)

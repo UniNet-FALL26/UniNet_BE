@@ -64,10 +64,34 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
 
     public async Task<HubProject> GetAsync(Guid id, Guid accountId, CancellationToken ct)
     {
-        var actor = await Actor(accountId, ct); var p = await Project(id, ct);
+        var actor = await db.UserProfiles.Include(u => u.Account).SingleOrDefaultAsync(u => u.AccountId == accountId &&
+            u.Account.Status == AccountStatus.Active && (u.Account.Role == AccountRole.Student || u.Account.Role == AccountRole.Partner), ct)
+            ?? throw new ProjectException("FORBIDDEN", "An active Student or Partner account is required.", 403);
+        var p = await Project(id, ct);
+        if (actor.Account.Role == AccountRole.Partner)
+        {
+            if (p.Visibility != ProjectVisibility.Public || p.Status is not (ProjectStatus.Pending or ProjectStatus.Active or ProjectStatus.Completed))
+                throw new ProjectException("PROJECT_NOT_FOUND", "Project not found.", 404);
+            var result = await Response(p, actor.Id, ct);
+            return result with { ChatRoomId = null, MyReview = null, IsMember = false, IsOwner = false };
+        }
         if (p.Status == ProjectStatus.Rejected && p.CreatorId != actor.Id && !ActiveMember(p, actor.Id))
             throw new ProjectException("PROJECT_NOT_FOUND", "Project not found.", 404);
         return await Response(p, actor.Id, ct);
+    }
+
+    public async Task<PartnerVerifiedProjectResponse> GetVerifiedVersionAsync(Guid id, Guid accountId, CancellationToken ct)
+    {
+        // Apply the same public-project, active-account read policy.
+        await GetAsync(id, accountId, ct);
+        var verification = await db.ProjectVerifications.AsNoTracking()
+            .Include(v => v.Assignments).ThenInclude(a => a.Report)
+            .Where(v => v.ProjectId == id && v.Status == ProjectVerificationStatus.Verified && v.FinalizedAt != null)
+            .OrderByDescending(v => v.FinalizedAt).ThenByDescending(v => v.Id).FirstOrDefaultAsync(ct);
+        if (verification == null || VerificationProjectVersions.Read(verification) is not { } snapshot)
+            throw new ProjectException("VERIFIED_VERSION_NOT_AVAILABLE", "No verified project snapshot is available.", 404);
+        return new(verification.Id, verification.ProjectSnapshotCapturedAt, snapshot,
+            ProjectVerificationMapping.ToFinalResponse(verification));
     }
 
     public async Task<HubItems<HubPerson>> PeopleAsync(Guid accountId, string? q, CancellationToken ct)

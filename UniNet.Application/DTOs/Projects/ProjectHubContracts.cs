@@ -48,6 +48,8 @@ public sealed record HubProject(Guid Id, string Title, string? LogoUrl, string D
     bool IsOwner, bool IsMember, HubPerson Creator, HubDetails Details, HubRecruitment? Recruitment,
     HubMember[] Members, HubPersonalReview? MyReview, Guid? ChatRoomId,
     DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, SpecializationResponse? Specialization = null);
+public sealed record PartnerVerifiedProjectResponse(Guid VerificationId, DateTimeOffset? CapturedAt,
+    UniNet.Application.AssignmentProjectResponse Project, UniNet.Application.VerificationFinalResultResponse? Result);
 public sealed record HubPage(HubProject[] Items, int Total, int Page, int PageSize);
 public sealed record HubRequest(Guid Id, Guid ProjectId, string ProjectTitle, Guid UserId,
     string FullName, string? AvatarUrl, short RequestType, Guid? InviterId, string? PositionId,

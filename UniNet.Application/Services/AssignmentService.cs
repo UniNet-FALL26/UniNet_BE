@@ -77,6 +77,9 @@ public sealed class AssignmentService(UniNetDbContext db) : IAssignmentService
         var admin = await GetActorAsync(accountId, AccountRole.Admin, ct);
         var verification = await GetSchedulableVerificationAsync(request.ProjectVerificationId, ct);
         Require(!await db.VerificationAssignments.AnyAsync(a => a.ProjectVerificationId == verification.Id &&
+            a.CancelledReason != null && a.ReplacedBy == null, ct),
+            "REPLACEMENT_REQUIRED", "Use the replacement endpoint for a cancelled assignment.", 409);
+        Require(!await db.VerificationAssignments.AnyAsync(a => a.ProjectVerificationId == verification.Id &&
             (a.Status == VerificationAssignmentStatus.Assigned || a.Status == VerificationAssignmentStatus.Overdue ||
              a.Status == VerificationAssignmentStatus.Completed), ct),
             "ASSIGNMENT_EXISTS", "This verification already has an active or completed assignment.", 409);
@@ -92,7 +95,13 @@ public sealed class AssignmentService(UniNetDbContext db) : IAssignmentService
         var admin = await GetActorAsync(accountId, AccountRole.Admin, ct);
         var old = await AssignmentQuery().Include(a => a.Report).FirstOrDefaultAsync(a => a.Id == assignmentId, ct)
             ?? throw NotFound();
-        RequireActive(old);
+        RequireReplaceable(old);
+        if (old.CancelledReason != null)
+            Require(old.ProjectVerification.ScheduledStartAt > DateTimeOffset.UtcNow &&
+                old.UpdatedAt.AddHours(24) > DateTimeOffset.UtcNow &&
+                !await db.VerificationAssignments.AnyAsync(a => a.ProjectVerificationId == old.ProjectVerificationId &&
+                    a.Id != old.Id && a.Status != VerificationAssignmentStatus.Cancelled, ct),
+                "REPLACEMENT_WINDOW_CLOSED", "Replacement window is closed or another assignment exists.", 409);
         Require(old.Report == null && old.ReplacedAt == null && old.ReplacedBy == null,
             "ASSIGNMENT_LOCKED", "An assignment with a report or replacement cannot be replaced.", 409);
         Require(!string.IsNullOrWhiteSpace(request.Reason) && request.Reason.Trim().Length <= 2000,
@@ -108,8 +117,57 @@ public sealed class AssignmentService(UniNetDbContext db) : IAssignmentService
         old.ReplacedBy = replacement;
         old.UpdatedAt = now;
         await EnqueueAssignmentAsync(replacement, user.AccountId, accountId, ct);
+        if (old.CancelledReason != null)
+        {
+            var requester = await db.UserProfiles.Where(p => p.Id == verification.RequestByUserId).Select(p => p.AccountId).SingleAsync(ct);
+            await NotificationService.EnqueueAsync(db, [requester],
+                new("verification.assignment.replaced", "Verification", "Assessment rescheduled",
+                    "A replacement assessor has been assigned to your original meeting time.",
+                    "ProjectVerification", verification.Id, EventKey: $"verification-assignment:{replacement.Id}:replacement"), ct);
+        }
         return AssignmentMapping.ToResponse(replacement);
     }, ct);
+
+    public Task<AssignmentResponse> CancelAsync(Guid assignmentId, Guid accountId, CancelAssignmentRequest request,
+        CancellationToken ct = default) => MutateAsync(async () =>
+    {
+        var actor = await GetActorAsync(accountId, AccountRole.Assessor, ct);
+        var assignment = await AssignmentQuery().Include(a => a.Report)
+
+            .FirstOrDefaultAsync(a => a.Id == assignmentId && a.AssignedToUserId == actor.Id, ct) ?? throw NotFound();
+        var reason = request.Reason?.Trim();
+        Require(reason is { Length: > 0 and <= 2000 }, "INVALID_CANCEL_REASON", "Cancellation reason must contain 1 to 2000 characters.");
+        if (assignment.Status == VerificationAssignmentStatus.Cancelled && assignment.CancelledReason == reason)
+            return AssignmentMapping.ToResponse(assignment);
+        VerificationMeetingLifecycle.RequireActive(assignment);
+        var verification = assignment.ProjectVerification;
+        Require(assignment.Report == null && verification.MeetingStartAt == null && verification.MeetingEndAt == null &&
+            verification.BookingStatus == VerificationBookingStatus.Confirmed,
+            "ASSIGNMENT_LOCKED", "Only confirmed assignments before the meeting starts can be cancelled.", 409);
+        var now = DateTimeOffset.UtcNow;
+        assignment.Status = VerificationAssignmentStatus.Cancelled;
+        assignment.CancelledReason = reason;
+        assignment.UpdatedAt = now;
+        verification.ReservedVerificatorUserId = null;
+        verification.MeetingRoomName = null;
+        verification.UpdatedAt = now;
+        var admins = await NotificationPermissionPolicy.Recipients(db, NotificationPermissionPolicy.EvidenceReview)
+            .Where(a => a.Role == AccountRole.Admin).Select(a => a.Id).ToListAsync(ct);
+        var requester = await db.UserProfiles.Where(p => p.Id == verification.RequestByUserId).Select(p => p.AccountId).SingleAsync(ct);
+        await NotificationService.EnqueueAsync(db, admins.Append(requester).Distinct().ToArray(),
+            new("verification.assignment.cancelled", "Verification", "Assessment cancelled",
+                "The assessor cancelled the meeting. An administrator will arrange a replacement or refund.",
+                "ProjectVerification", verification.Id, EventKey: $"verification-assignment:{assignment.Id}:cancelled", SenderUserId: accountId), ct);
+        return AssignmentMapping.ToResponse(assignment);
+    }, ct);
+
+    private static void RequireReplaceable(VerificationAssignment assignment)
+    {
+        if (assignment.Status == VerificationAssignmentStatus.Cancelled && assignment.CancelledReason != null &&
+            assignment.ReplacedAt == null && assignment.ReplacedBy == null && assignment.ProjectVerification.MeetingStartAt == null)
+            return;
+        RequireActive(assignment);
+    }
 
     public Task<AssignmentResponse> UpdateAsync(Guid assignmentId, Guid accountId,
         UpdateAssignmentRequest request, CancellationToken ct = default) => MutateAsync(async () =>
@@ -151,7 +209,7 @@ public sealed class AssignmentService(UniNetDbContext db) : IAssignmentService
             replaced = await AssignmentQuery().Include(a => a.Report)
                 .FirstOrDefaultAsync(a => a.Id == replaceAssignmentId.Value &&
                     a.ProjectVerificationId == projectVerificationId, ct) ?? throw NotFound();
-            VerificationMeetingLifecycle.RequireActive(replaced);
+            RequireReplaceable(replaced);
             Require(replaced.Report == null, "ASSIGNMENT_LOCKED",
                 "An assignment with a report cannot be replaced.", 409);
         }

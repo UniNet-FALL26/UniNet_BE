@@ -259,6 +259,10 @@ public sealed class ProjectService(UniNetDbContext db,
             !project.Members.Any(m => m.Status == ProjectMemberStatus.Active && m.User.AccountId == userId))
             throw NotFound();
 
+        if (userId.HasValue && await db.Accounts.AnyAsync(a => a.Id == userId && a.Role == AccountRole.Partner, ct))
+            Require(await db.Accounts.AnyAsync(a => a.Id == userId && a.Status == AccountStatus.Active, ct) &&
+                (project.Status is ProjectStatus.Pending or ProjectStatus.Active or ProjectStatus.Completed) && project.Visibility == ProjectVisibility.Public,
+                "PROJECT_NOT_FOUND", "Project not found.", 404);
         return await MapToDetailResponseAsync(project, userId, ct);
     }
 
@@ -526,8 +530,9 @@ public sealed class ProjectService(UniNetDbContext db,
             ? await db.UserProfiles.FirstOrDefaultAsync(p => p.AccountId == userId.Value, cancellationToken: ct)
             : null;
 
-        var isCreator = userProfile?.Id == project.CreatorId;
-        var isMember = userProfile != null && project.Members.Any(m => m.UserId == userProfile.Id && m.Status == ProjectMemberStatus.Active);
+        var partnerRead = userId.HasValue && await db.Accounts.AnyAsync(a => a.Id == userId && a.Role == AccountRole.Partner, ct);
+        var isCreator = !partnerRead && userProfile?.Id == project.CreatorId;
+        var isMember = !partnerRead && userProfile != null && project.Members.Any(m => m.UserId == userProfile.Id && m.Status == ProjectMemberStatus.Active);
 
         var skills = project.ProjectSkills
             .Select(ps => new ProjectSkillInfo(
@@ -578,8 +583,8 @@ public sealed class ProjectService(UniNetDbContext db,
             isCreator,
             isMember,
             members,
-            project.Invitations.Select(ProjectInvitationMapping.ToResponse).ToList(),
-            project.JoinRequests.Where(r => r.RequestType == ProjectRequestType.Apply).Select(ProjectJoinRequestMapping.ToResponse).ToList(),
+            partnerRead ? [] : project.Invitations.Select(ProjectInvitationMapping.ToResponse).ToList(),
+            partnerRead ? [] : project.JoinRequests.Where(r => r.RequestType == ProjectRequestType.Apply).Select(ProjectJoinRequestMapping.ToResponse).ToList(),
             ProjectIdentityMapping.Leader(project), ProjectIdentityMapping.ExternalDetails(project), SpecializationMapping.ToResponse(project.Specialization)
         );
     }

@@ -32,4 +32,7 @@ public record CreateProviderPaymentRequest(string OrderCode, long AmountVnd, str
 
 public record ProviderPaymentResult(string OrderCode, decimal AmountVnd, string Currency,
     string PaymentLinkId, PaymentStatus Status, string? CheckoutUrl = null,
-    decimal? AmountPaidVnd = null, string? Reference = null, DateTimeOffset? PaidAt = null, string? QrCode = null);
+    decimal? AmountPaidVnd = null, string? Reference = null, DateTimeOffset? PaidAt = null, string? QrCode = null,
+    IReadOnlyList<ProviderPaymentSource>? Sources = null);
+public sealed record ProviderPaymentSource(string? Reference, decimal Amount, string? BankId, string? BankName,
+    string? AccountNumber, string? AccountName);

@@ -5002,6 +5002,9 @@ namespace UniNet.Infrastructure.Data.Migrations
                     b.Property<Guid?>("ReplacedById")
                         .HasColumnType("uuid");
 
+                    b.Property<string>("CancelledReason")
+                        .HasColumnType("text");
+
                     b.Property<string>("ReplacementReason")
                         .HasColumnType("text");
 

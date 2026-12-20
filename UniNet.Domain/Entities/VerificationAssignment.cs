@@ -23,6 +23,7 @@ namespace UniNet.Domain.Entities
         public DateTimeOffset? EscalatedAt { get; set; }
         public DateTimeOffset? ReplacedAt { get; set; }
         public string? ReplacementReason { get; set; }
+        public string? CancelledReason { get; set; }
         public VerificationAssignment? ReplacedBy { get; set; }
         public DateTimeOffset CreatedAt { get; set; }
         public DateTimeOffset UpdatedAt { get; set; }

@@ -138,12 +138,27 @@ public sealed class PayOSPaymentProvider(HttpClient http, IConfiguration configu
                 throw new PaymentProviderException("INVALID_PROVIDER_RESPONSE", "PayOS returned an invalid checkout URL.");
             return new(Number(data, "orderCode").ToString(CultureInfo.InvariantCulture), Number(data, "amount"),
                 String(data, "currency") ?? "VND", RequiredString(data, creating ? "paymentLinkId" : "id"),
-                status, url, creating ? null : Number(data, "amountPaid"), QrCode: String(data, "qrCode"));
+                status, url, creating ? null : Number(data, "amountPaid"), QrCode: String(data, "qrCode"), Sources: creating ? null : ReadSources(data));
         }
         catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException or FormatException or OverflowException)
         {
             throw new PaymentProviderException("INVALID_PROVIDER_RESPONSE", "PayOS returned an unconfirmed payment response.");
         }
+    }
+
+    private static IReadOnlyList<ProviderPaymentSource> ReadSources(JsonElement data)
+    {
+        if (!data.TryGetProperty("transactions", out var txs)) return [];
+        IEnumerable<JsonElement> rows = txs.ValueKind switch
+        {
+            JsonValueKind.Array => txs.EnumerateArray().ToArray(),
+            JsonValueKind.Object => txs.EnumerateObject().Select(p => p.Value).ToArray(),
+            _ => []
+        };
+        return rows.Where(t => t.ValueKind == JsonValueKind.Object)
+            .Select(t => new ProviderPaymentSource(String(t, "reference"), Number(t, "amount"),
+                String(t, "counterAccountBankId"), String(t, "counterAccountBankName"),
+                String(t, "counterAccountNumber"), String(t, "counterAccountName"))).ToArray();
     }
 
     private string Sign(JsonElement data) => Convert.ToHexString(HMACSHA256.HashData(
