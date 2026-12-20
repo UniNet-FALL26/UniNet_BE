@@ -162,4 +162,42 @@ public sealed class FinanceWalletTests : IAsyncLifetime
         await service.ReviewRefundAsync(reviewer.Id, refund.Id, new(false, "Rejected"), default);
         await service.CreateRefundAsync(accountant.Id, new(Guid.NewGuid(), payment.Id, 700, "Replacement"), default);
     }
+    [Fact]
+    public async Task PayOSRefundRequiresMatchingDestinationAndAmountAndDoesNotStoreDestination()
+    {
+        var reviewer = Make(AccountRole.Admin); db.Add(reviewer);
+        var package = new Package { Id = Guid.NewGuid(), Code = "PAYOS_REFUND_TEST", Name = "Service", Price = 1000 };
+        var payment = new Transaction { Id = Guid.NewGuid(), UserId = owner.Profile!.Id, Package = package, Amount = 1000,
+            Status = UniNet.Domain.Enums.PaymentStatus.Success, PaymentMethod = "PayOS", ProviderOrderCode = "123", ProviderPaymentLinkId = "link", PaymentRef = "source" };
+        db.Add(payment); await db.SaveChangesAsync();
+        var finance = new FinanceService(db, new SourceProvider());
+        var refund = await finance.CreateRefundAsync(accountant.Id, new(Guid.NewGuid(), payment.Id, 1000, "Refund"), default);
+        await finance.ReviewRefundAsync(reviewer.Id, refund.Id, new(true, "Approved"), default);
+        var source = await finance.GetRefundPaymentSourceAsync(accountant.Id, refund.Id, default);
+        Assert.Equal("001234", source.PaymentSource!.AccountNumber);
+        Assert.False(source.RequiresManualVerification);
+        var badDestination = await Assert.ThrowsAsync<AuthException>(() => finance.ConfirmVerifiedRefundAsync(
+            accountant.Id, refund.Id, new("UNINET-MB", "OUT001", "970422", "999999", 1000), default));
+        Assert.Equal("REFUND_DESTINATION_MISMATCH", badDestination.Code);
+        var badAmount = await Assert.ThrowsAsync<AuthException>(() => finance.ConfirmVerifiedRefundAsync(
+            accountant.Id, refund.Id, new("UNINET-MB", "OUT001", "970422", "001234", 999), default));
+        Assert.Equal("REFUND_TRANSFER_MISMATCH", badAmount.Code);
+        await finance.ConfirmVerifiedRefundAsync(accountant.Id, refund.Id, new("UNINET-MB", "OUT001", "970422", "001234", 1000), default);
+        var stored = await db.RefundTransactions.SingleAsync();
+        Assert.Equal(UniNet.Domain.Enums.PaymentStatus.Success, stored.Status);
+        Assert.Equal("UNINET-MB", stored.ManualPayingAccount);
+        Assert.Equal("OUT001", stored.ManualBankReference);
+        Assert.DoesNotContain("001234", stored.ReviewReason ?? "");
+    }
+
+    private sealed class SourceProvider : UniNet.Application.Interfaces.IPaymentProvider
+    {
+        public string Name => "PayOS";
+        public void EnsureConfigured() { }
+        public Task<ProviderPaymentResult> CreatePaymentAsync(CreateProviderPaymentRequest request, CancellationToken ct) => throw new NotSupportedException();
+        public ProviderPaymentResult VerifyWebhook(System.Text.Json.JsonElement payload) => throw new NotSupportedException();
+        public Task<ProviderPaymentResult> GetPaymentStatusAsync(string orderCode, CancellationToken ct)
+            => Task.FromResult(new ProviderPaymentResult(orderCode, 1000, "VND", "link", UniNet.Domain.Enums.PaymentStatus.Success,
+                AmountPaidVnd: 1000, Sources: [new("source", 1000, "970422", "MB", "001234", "Sender")]));
+    }
 }

@@ -10,7 +10,7 @@ public static class AssignmentMapping
         a.AssignmentDueAt, a.ReportDueAt, a.ReplacedAt, a.ReplacementReason, a.ReplacedBy?.Id,
         a.CreatedAt, a.UpdatedAt, a.ProjectVerification.ScheduledStartAt,
         a.ProjectVerification.ScheduledEndAt, a.ProjectVerification.MeetingStartAt,
-        a.ProjectVerification.MeetingEndAt, a.CompletedAt);
+        a.ProjectVerification.MeetingEndAt, a.CompletedAt, a.CancelledReason);
 
     public static AssignmentProjectResponse ToProjectResponse(Project p, HubProject project) =>
         new(p.Id, p.Title,

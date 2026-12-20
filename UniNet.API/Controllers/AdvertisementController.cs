@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
 using System.Threading;
@@ -42,20 +42,6 @@ public sealed class AdvertisementController(IAdvertisementService adService) : C
     [HttpPost("campaigns/{campaignId:guid}/payments"), Authorize(Roles = "Partner")]
     public Task<TransactionResponse> CreateCampaignPayment(Guid campaignId, CancellationToken ct)
         => adService.CreateCampaignPaymentAsync(AccountId, campaignId, ct);
-    [HttpGet("admin/refunds"), Authorize(Roles = "Admin")]
-    public Task<RefundTransactionsResponse> ListRefundRequests(
-        [FromQuery] RefundApproval? approval = null,
-        [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 20,
-        CancellationToken ct = default)
-        => adService.ListRefundRequestsAsync(AccountId, approval, page, pageSize, ct);
-
-    [HttpPost("admin/refunds/{refundId:guid}/review"), Authorize(Roles = "Admin")]
-    public Task<RefundTransactionResponse> ReviewCampaignRefund(
-        Guid refundId,
-        [FromBody] ReviewRefundRequest request,
-        CancellationToken ct)
-        => adService.ReviewCampaignRefundAsync(AccountId, refundId, request, ct);
     [HttpPost("campaigns/{campaignId:guid}/refund"), Authorize(Roles = "Partner")]
     public async Task<ActionResult<RefundTransactionResponse>> RequestCampaignRefund(
     Guid campaignId,

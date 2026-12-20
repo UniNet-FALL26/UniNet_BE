@@ -84,6 +84,38 @@ public sealed partial class ProjectVerificationTests
     }
 
     [Fact]
+    public async Task AssessorCancellationPreservesPaymentUntilDeadlineThenCreatesOneRefund()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var id = (await f.CreateVerificationAsync()).Verification.Id;
+        await f.PayAsync(id, f.Owner);
+        var assessor = await f.Db.UserProfiles.Include(p => p.Account).SingleAsync(p => p.Account.Role == AccountRole.Assessor);
+        var verification = await f.Db.ProjectVerifications.SingleAsync(v => v.Id == id);
+        var assignment = new VerificationAssignment { Id = Guid.NewGuid(), ProjectVerificationId = id, AssignedToUserId = assessor.Id,
+            Status = VerificationAssignmentStatus.Assigned, AssignedAt = DateTimeOffset.UtcNow, CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow };
+        verification.ReservedVerificatorUserId = assessor.Id;
+        f.Db.Add(assignment);
+        await f.Db.SaveChangesAsync();
+        var service = new AssignmentService(f.Db);
+        await Assert.ThrowsAsync<AssignmentException>(() => service.CancelAsync(assignment.Id, assessor.AccountId, new(" "), default));
+        var result = await service.CancelAsync(assignment.Id, assessor.AccountId, new(" Cannot attend "), default);
+        Assert.Equal(VerificationAssignmentStatus.Cancelled, result.Status);
+        Assert.Equal("Cannot attend", result.CancelledReason);
+        Assert.Equal(ProjectVerificationStatus.Pending, verification.Status);
+        Assert.Null(verification.ReservedVerificatorUserId);
+        var tasks = new VerificationDeadlineTasks(f.Db);
+        await tasks.RefundTimeoutAsync(id, result.UpdatedAt.AddMinutes(1), default);
+        Assert.Empty(await f.Db.RefundTransactions.ToListAsync());
+        await tasks.RefundTimeoutAsync(id, result.UpdatedAt.AddHours(25), default);
+        await tasks.RefundTimeoutAsync(id, result.UpdatedAt.AddHours(26), default);
+        var refund = await f.Db.RefundTransactions.SingleAsync();
+        Assert.Equal(RefundApproval.Pending, refund.Approval);
+        Assert.Equal(f.Package.Price, refund.Amount);
+        Assert.Equal(ProjectVerificationStatus.Cancelled, (await f.Db.ProjectVerifications.SingleAsync()).Status);
+    }
+
+    [Fact]
     public async Task AssignmentTimeoutRefundsActualPaidAmountOnceAndPreservesSuccessfulCharge()
     {
         await using var f = await Fixture.CreateAsync();

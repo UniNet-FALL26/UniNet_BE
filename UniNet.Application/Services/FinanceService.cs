@@ -15,7 +15,7 @@ public sealed record WalletBalance(decimal Balance, decimal Reserved, decimal Av
 public sealed record WalletPage(WalletBalance Balance, IReadOnlyList<WalletEntry> Entries, IReadOnlyList<WalletWithdrawal> Withdrawals);
 public sealed record FinancePage<T>(IReadOnlyList<T> Items, int Page, int PageSize, int Total);
 
-public sealed partial class FinanceService(UniNetDbContext db)
+public sealed partial class FinanceService(UniNetDbContext db, UniNet.Application.Interfaces.IPaymentProvider? paymentProvider = null)
 {
     private static AuthException Error(string code, string message, int status = 409) => new(code, message, status);
     private static string Text(string? value, int max = 150)

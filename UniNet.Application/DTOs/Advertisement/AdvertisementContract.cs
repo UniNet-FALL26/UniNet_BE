@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http;
 using System;
 using System.Collections.Generic;
 using UniNet.Domain.Entities;
@@ -18,7 +18,7 @@ public sealed record RefundTransactionsResponse(
     IReadOnlyList<RefundTransactionResponse> Items);
 public sealed record RequestRefundRequest(
     string Reason,
-    string ManualPayingAccount,
+    string? ManualPayingAccount = null,
     Guid? RequestKey = null);
 
 public sealed record RefundTransactionResponse(
@@ -30,7 +30,7 @@ public sealed record RefundTransactionResponse(
     RefundApproval Approval,
     PaymentStatus Status,
     string Reason,
-    string ManualPayingAccount,
+    string? ManualPayingAccount,
     string? ReviewReason,
     string? ManualBankReference,
     DateTimeOffset? RequestedAt,

@@ -176,6 +176,22 @@ public sealed class PayOSPaymentProviderTests
         Assert.Equal(503, Assert.Throws<TransactionException>(provider.EnsureConfigured).Status);
     }
 
+    [Fact]
+    public async Task StatusLookupReadsCounterAccountNotMerchantAccount()
+    {
+        const string data = """
+        {"code":"00","data":{"id":"link-1","orderCode":123,"amount":1000,"amountPaid":1000,"status":"PAID",
+        "transactions":[{"reference":"BANK-REF","amount":1000,"accountNumber":"merchant",
+        "counterAccountBankId":"970422","counterAccountNumber":"001234","counterAccountName":"Sender"}]}}
+        """;
+        using var http = new HttpClient(new Handler(_ => Task.FromResult(JsonResponse(data))));
+        var result = await new PayOSPaymentProvider(http, Configuration()).GetPaymentStatusAsync("123", default);
+        var source = Assert.Single(result.Sources!);
+        Assert.Equal("001234", source.AccountNumber);
+        Assert.Equal("970422", source.BankId);
+        Assert.Equal("BANK-REF", source.Reference);
+        Assert.Equal(1000m, source.Amount);
+    }
     private static string Hmac(string canonical) => Convert.ToHexString(HMACSHA256.HashData(
         Encoding.UTF8.GetBytes(Key), Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
     private static HttpResponseMessage JsonResponse(string json, HttpStatusCode status = HttpStatusCode.OK)

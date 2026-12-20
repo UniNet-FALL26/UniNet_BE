@@ -98,7 +98,7 @@ public sealed class ProjectsController(IProjectService projects, AuthService aut
         }
     }
 
-    [Authorize(Roles = "Student,Moderator"), HttpGet("{id:guid}")]
+    [Authorize(Roles = "Student,Moderator,Partner"), HttpGet("{id:guid}")]
     public async Task<IActionResult> GetProjectDetails(Guid id, CancellationToken ct)
     {
         try

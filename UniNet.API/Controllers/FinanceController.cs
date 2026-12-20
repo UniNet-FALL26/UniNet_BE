@@ -52,11 +52,15 @@ public sealed class FinanceController(FinanceService finance, UniNet.Infrastruct
         var result = await finance.LedgerAsync(Actor, page, ct);
         return new { result.Page, result.PageSize, result.Total, Items = result.Items.Select(e => new { e.Id, e.AccountId, e.Amount, e.SourceReference, e.Reason, e.ActorAccountId, e.WithdrawalId, e.CreatedAt }) };
     }
-    [HttpGet("payments")] public Task<FinancePage<FinancePayment>> Payments([FromQuery] int page = 1, CancellationToken ct = default) => finance.PaymentsAsync(Actor, page, ct);
-    [HttpGet("refunds")] public Task<FinancePage<FinanceRefund>> Refunds([FromQuery] int page = 1, CancellationToken ct = default) => finance.RefundsAsync(Actor, page, ct);
+    [HttpGet("payments")] public Task<FinancePage<FinancePayment>> Payments([FromQuery] int page = 1, [FromQuery] FinanceTransactionType? type = null, CancellationToken ct = default) => finance.PaymentsAsync(Actor, page, ct, type);
+    [HttpGet("refunds")] public Task<FinancePage<FinanceRefund>> Refunds([FromQuery] int page = 1, [FromQuery] FinanceTransactionType? type = null,
+        [FromQuery] RefundApproval? approval = null, [FromQuery] UniNet.Domain.Enums.PaymentStatus? status = null, CancellationToken ct = default)
+        => finance.RefundsAsync(Actor, page, ct, type, approval, status);
+    [HttpGet("refunds/{id:guid}/payment-source")] public Task<RefundPaymentSource> RefundSource(Guid id, CancellationToken ct)
+        => finance.GetRefundPaymentSourceAsync(Actor, id, ct);
     [HttpPost("refunds")] public Task<FinanceRefund> CreateRefund(FinanceRefundRequest request, CancellationToken ct) => finance.CreateRefundAsync(Actor, request, ct);
     [HttpPost("refunds/{id:guid}/review")] public Task<FinanceRefund> ReviewRefund(Guid id, FinanceReviewRequest request, CancellationToken ct) => finance.ReviewRefundAsync(Actor, id, request, ct);
-    [HttpPost("refunds/{id:guid}/confirm")] public Task<FinanceRefund> ConfirmRefund(Guid id, PayoutConfirmation request, CancellationToken ct) => finance.ConfirmRefundAsync(Actor, id, request, ct);
+    [HttpPost("refunds/{id:guid}/confirm")] public Task<FinanceRefund> ConfirmRefund(Guid id, RefundConfirmation request, CancellationToken ct) => finance.ConfirmVerifiedRefundAsync(Actor, id, request, ct);
     [HttpGet("withdrawals")] public async Task<FinancePage<WithdrawalResponse>> Withdrawals([FromQuery] int page = 1, CancellationToken ct = default)
     {
         var result = await finance.WithdrawalsAsync(Actor, page, ct);
