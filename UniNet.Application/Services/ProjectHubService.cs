@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using UniNet.Application.DTOs.Projects;
 using UniNet.Domain;
@@ -49,8 +50,8 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
         page = Math.Max(1, page); pageSize = Math.Clamp(pageSize, 1, 50);
         if (!string.IsNullOrWhiteSpace(q))
         {
-            var term = Text(q, 200)!.ToLowerInvariant();
-            query = query.Where(p => p.Title.ToLower().Contains(term) || p.Description.ToLower().Contains(term));
+            var pattern = SearchPattern(Text(q, 200)!);
+            query = query.Where(p => Regex.IsMatch(p.Title, pattern) || Regex.IsMatch(p.Description, pattern));
         }
         var count = await query.CountAsync(ct);
         var projects = await query.OrderByDescending(p => p.UpdatedAt).ThenBy(p => p.Id)

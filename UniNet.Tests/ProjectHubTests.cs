@@ -15,6 +15,40 @@ namespace UniNet.Tests;
 public sealed class ProjectHubTests
 {
     [Theory]
+    [InlineData("Thư viện tác phẩm")]
+    [InlineData("thu vien tac pham")]
+    [InlineData("THU VIEN TAC PHAM")]
+    [InlineData("thư vien tác pham")]
+    [InlineData("thu\u031b vie\u0323n ta\u0301c pha\u0309m")]
+    [InlineData("  thu vien tac pham  ")]
+    [InlineData("dong doi")]
+    [InlineData("ĐỒNG ĐỘI")]
+    [InlineData("c++ [web].*")]
+    public async Task RecruitmentSearchIgnoresVietnameseAccents(string search)
+    {
+        await using var f = await Fixture.Create();
+        var project = await f.CreateActive(new() { Title = "Thư viện tác phẩm",
+            Description = "Tìm đồng đội C++ [web].*" });
+        await f.Service.RecruitmentAsync(project.Id, f.Owner.Id, new() { Status = 1,
+            Positions = [new() { Id = "dev", Name = "Developer", Quantity = 1 }] }, default);
+        var second = await f.CreateActive(new() { Title = "Cộng tác",
+            Description = "THU VIEN TAC PHAM: TIM DONG DOI C++ [web].*" });
+        await f.Service.RecruitmentAsync(second.Id, f.Owner.Id, new() { Status = 1,
+            Positions = [new() { Id = "dev", Name = "Developer", Quantity = 1 }] }, default);
+        await f.Internal(); // Non-recruiting projects must not enter discovery results.
+
+        var result = await f.Service.DiscoverAsync(f.Other.Id, 1, 1, search, default);
+        Assert.Equal(2, result.Total);
+        var next = await f.Service.DiscoverAsync(f.Other.Id, 2, 1, search, default);
+        Assert.Equal(2, next.Total);
+        Assert.Equal(new[] { project.Id, second.Id }.Order(),
+            new[] { Assert.Single(result.Items).Id, Assert.Single(next.Items).Id }.Order());
+        Assert.Empty((await f.Service.DiscoverAsync(f.Other.Id, 3, 1, search, default)).Items);
+        Assert.Empty((await f.Service.DiscoverAsync(f.Other.Id, 1, 12, "khong ton tai", default)).Items);
+        Assert.Empty((await f.Service.DiscoverAsync(f.Other.Id, 1, 12, "[web]+", default)).Items);
+    }
+
+    [Theory]
     [InlineData(false, false, ProjectMemberStatus.Left)]
     [InlineData(false, true, ProjectMemberStatus.Kicked)]
     [InlineData(true, false, ProjectMemberStatus.Left)]
