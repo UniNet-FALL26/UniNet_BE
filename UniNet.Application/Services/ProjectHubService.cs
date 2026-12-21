@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using UniNet.Application.Common;
 using Microsoft.EntityFrameworkCore;
 using UniNet.Application.DTOs.Projects;
 using UniNet.Domain;
@@ -50,7 +51,7 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
         page = Math.Max(1, page); pageSize = Math.Clamp(pageSize, 1, 50);
         if (!string.IsNullOrWhiteSpace(q))
         {
-            var pattern = SearchPattern(Text(q, 200)!);
+            var pattern = VietnameseSearch.Pattern(Text(q, 200)!);
             query = query.Where(p => Regex.IsMatch(p.Title, pattern) || Regex.IsMatch(p.Description, pattern));
         }
         var count = await query.CountAsync(ct);

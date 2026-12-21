@@ -14,6 +14,29 @@ namespace UniNet.Tests;
 public sealed class FriendshipTests
 {
     [Theory]
+    [InlineData("trinh trong quyen")]
+    [InlineData("TRỊNH TRỌNG QUYỀN")]
+    [InlineData("trịnh trong quyền")]
+    [InlineData("@quyen")]
+    [InlineData("quyen")]
+    public async Task PeopleSearchMatchesVietnameseNamesAndRanksExactNickname(string term)
+    {
+        await using var f = await Fixture.Create();
+        f.B.Profile!.FullName = "Trịnh Trọng Quyền"; f.B.Profile.Nickname = "quyen.dev";
+        f.C.Profile!.FullName = "Trịnh Trọng Quyền"; f.C.Profile.Nickname = "quyen";
+        f.Db.Friendships.Add(new() { RequesterAccountId = f.A.Id, ReceiverAccountId = f.B.Id, Status = FriendshipStatus.Accepted });
+        await f.Db.SaveChangesAsync();
+        var results = await f.Service.ListAsync(f.A.Id, "people", 1, 1, term, null, default);
+        Assert.Equal(2, results.Total);
+        Assert.Equal(term.TrimStart('@').Equals("quyen", StringComparison.OrdinalIgnoreCase) ? f.C.Id : f.B.Id, Assert.Single(results.Items).AccountId);
+        var next = await f.Service.ListAsync(f.A.Id, "people", 2, 1, term, null, default);
+        Assert.Single(next.Items); Assert.Equal(2, next.Total);
+        Assert.Single((await f.Service.ListAsync(f.A.Id, "friends", 1, 20, "quyen", null, default)).Items);
+        f.C.Status = AccountStatus.Suspended; await f.Db.SaveChangesAsync();
+        Assert.Equal(1, (await f.Service.ListAsync(f.A.Id, "people", 1, 20, term, null, default)).Total);
+    }
+
+    [Theory]
     [InlineData(FriendshipStatus.Accepted, false, 1)]
     [InlineData(FriendshipStatus.Accepted, true, 1)]
     [InlineData(FriendshipStatus.Pending, false, 0)]

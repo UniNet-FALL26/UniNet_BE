@@ -1,11 +1,13 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using UniNet.Domain;
 using UniNet.Domain.Entities;
 using UniNet.Domain.Enums;
 using UniNet.Infrastructure.Data;
+using UniNet.Application.Common;
 
 namespace UniNet.Application.Services;
 
@@ -59,10 +61,17 @@ public sealed class FriendshipService(UniNetDbContext db)
                 !db.ProjectMembers.Any(m => m.ProjectId == project.Id && m.UserId == p.Id && m.Status == ProjectMemberStatus.Active) &&
                 !db.ProjectJoinRequests.Any(r => r.ProjectId == project.Id && r.UserId == p.Id && r.RequestType == ProjectRequestType.Invite && r.Status == ProjectJoinRequestStatus.Pending));
         }
-        var term = q?.Trim().ToLowerInvariant();
-        if (!string.IsNullOrEmpty(term)) profiles = profiles.Where(p => p.FullName.ToLower().Contains(term) || p.Nickname.ToLower().Contains(term));
+        var term = q?.Trim().TrimStart('@').Trim();
+        var hasTerm = !string.IsNullOrEmpty(term);
+        var exactNickname = hasTerm ? VietnameseSearch.Pattern(term!, exact: true) : "";
+        if (hasTerm)
+        {
+            var pattern = VietnameseSearch.Pattern(term!);
+            profiles = profiles.Where(p => Regex.IsMatch(p.FullName, pattern) || Regex.IsMatch(p.Nickname, pattern));
+        }
         var total = await profiles.CountAsync(ct);
-        var ordered = profiles.OrderByDescending(p => db.Friendships.Any(f => f.Status == FriendshipStatus.Accepted &&
+        var ordered = profiles.OrderByDescending(p => hasTerm && Regex.IsMatch(p.Nickname, exactNickname))
+            .ThenByDescending(p => db.Friendships.Any(f => f.Status == FriendshipStatus.Accepted &&
             (f.RequesterAccountId == accountId && f.ReceiverAccountId == p.AccountId || f.ReceiverAccountId == accountId && f.RequesterAccountId == p.AccountId)))
             .ThenBy(p => p.FullName).ThenBy(p => p.Id).Skip((page - 1) * pageSize).Take(pageSize);
         return new(await People(ordered, accountId).ToListAsync(ct), page, pageSize, total);
