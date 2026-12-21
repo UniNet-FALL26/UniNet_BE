@@ -56,10 +56,20 @@ public sealed class PortfolioProjectReferenceTests
         var verification = new ProjectVerification { Id = Guid.NewGuid(), Project = project, RequestByUser = owner.Profile!, Package = package, Status = ProjectVerificationStatus.Failed, FinalizedAt = DateTimeOffset.UtcNow };
         db.ProjectVerifications.Add(verification);
         await db.SaveChangesAsync();
-        Assert.Equal("Failed", Assert.Single((await service.Me(account.Id, default)).Portfolio.Projects).Verification!.Status);
+        var failed = Assert.Single((await service.Me(account.Id, default)).Portfolio.Projects).Verification!;
+        Assert.Equal("Failed", failed.Status);
+        Assert.Null(failed.VerifiedAt);
         verification.Status = ProjectVerificationStatus.Verified;
         await db.SaveChangesAsync();
-        Assert.Equal("Verified", Assert.Single((await service.Me(account.Id, default)).Portfolio.Projects).Verification!.Status);
+        var passed = Assert.Single((await service.Me(account.Id, default)).Portfolio.Projects).Verification!;
+        Assert.Equal("Verified", passed.Status);
+        Assert.Equal(verification.FinalizedAt, passed.VerifiedAt);
+        Assert.Equal(passed.VerifiedAt, Assert.Single((await service.Read(account.Profile!.Id, null, default)).Portfolio.Projects).Verification!.VerifiedAt);
+        // A new pending attempt does not erase the last official portfolio result.
+        db.ProjectVerifications.Add(new ProjectVerification { Project = project, RequestByUser = owner.Profile!,
+            Package = package, Status = ProjectVerificationStatus.Pending, SubmittedAt = DateTimeOffset.UtcNow.AddHours(1) });
+        await db.SaveChangesAsync();
+        Assert.Equal(passed, Assert.Single((await service.Me(account.Id, default)).Portfolio.Projects).Verification);
         if (!creator)
         {
             project.Members.Single().Status = ProjectMemberStatus.Kicked;

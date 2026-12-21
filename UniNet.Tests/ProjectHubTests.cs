@@ -604,6 +604,39 @@ public sealed class ProjectHubTests
         Assert.Equal(404, (await Assert.ThrowsAsync<ProjectException>(() => f.Service.GetAsync(project.Id, f.Other.Id, default))).Status);
     }
 
+    [Fact]
+    public async Task HubReturnsLatestAttemptWithoutReusingEarlierScoreOrVerificationDate()
+    {
+        await using var f = await Fixture.Create();
+        var project = await f.Internal();
+        Assert.Null((await f.Service.GetAsync(project.Id, f.Owner.Id, default)).Verification);
+        var earlier = DateTimeOffset.UtcNow.AddDays(-2);
+        var package = new Package { Code = "VERIFY", Name = "Verification", Type = PackageType.Verification,
+            Role = TargetRole.Student, IsActive = true, Price = 15000 };
+        var passed = new ProjectVerification { ProjectId = project.Id, RequestByUserId = f.Owner.Profile!.Id,
+            Package = package, Status = ProjectVerificationStatus.Verified, CreatedAt = earlier,
+            SubmittedAt = earlier, FinalizedAt = earlier.AddHours(1) };
+        f.Db.ProjectVerifications.Add(passed);
+        await f.Db.SaveChangesAsync();
+        f.Other.Role = AccountRole.Partner;
+        await f.Db.SaveChangesAsync();
+        var partner = await f.Service.GetAsync(project.Id, f.Other.Id, default);
+        Assert.Equal("Verified", partner.Verification!.Status);
+        Assert.Equal(passed.FinalizedAt, partner.Verification.VerifiedAt);
+        Assert.Null(partner.Verification.TotalScore); // Legacy result without a scored report.
+        var pending = new ProjectVerification { ProjectId = project.Id, RequestByUserId = f.Owner.Profile.Id,
+            Package = package, Status = ProjectVerificationStatus.Pending, CreatedAt = earlier.AddDays(1),
+            SubmittedAt = earlier.AddDays(1), AiScore = 99 };
+        f.Db.ProjectVerifications.Add(pending);
+        await f.Db.SaveChangesAsync();
+        var latest = (await f.Service.GetAsync(project.Id, f.Owner.Id, default)).Verification!;
+        Assert.Equal(pending.Id, latest.Id);
+        Assert.Equal("Pending", latest.Status);
+        Assert.Null(latest.TotalScore);
+        Assert.Null(latest.VerifiedAt);
+        Assert.Equal(latest, Assert.Single((await f.Service.MineAsync(f.Owner.Id, 1, 10, null, default)).Items).Verification);
+    }
+
     private sealed class Fixture(SqliteConnection connection, UniNetDbContext db, Account owner, Account other, Account third) : IAsyncDisposable
     {
         public UniNetDbContext Db => db;

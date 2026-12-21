@@ -103,4 +103,8 @@ public sealed record ProfileAppearanceSettings
 }
 
 public sealed record PortfolioProjectVerification(Guid Id, string Status, DateTimeOffset? FinalizedAt,
-    AssignmentAssigneeResponse? Assessor = null, decimal? TotalScore = null);
+    AssignmentAssigneeResponse? Assessor = null, decimal? TotalScore = null)
+{
+    public DateTimeOffset? VerifiedAt => Status == nameof(UniNet.Domain.Enums.ProjectVerificationStatus.Verified)
+        ? FinalizedAt : null;
+}

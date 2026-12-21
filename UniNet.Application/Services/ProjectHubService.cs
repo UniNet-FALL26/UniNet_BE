@@ -59,7 +59,7 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
         var reviews = await db.ProjectPersonalReviews.AsNoTracking().Where(r => ids.Contains(r.ProjectId) && r.UserId == actor)
             .ToDictionaryAsync(r => r.ProjectId, ct);
         var items = projects.Select(p => Map(p, actor, reviews.GetValueOrDefault(p.Id))).ToArray();
-        return new(await WithUploadMetadata(db, items, ct), count, page, pageSize);
+        return new(await WithVerification(await WithUploadMetadata(db, items, ct), ct), count, page, pageSize);
     }
 
     public async Task<HubProject> GetAsync(Guid id, Guid accountId, CancellationToken ct)
@@ -107,7 +107,14 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
     private async Task<HubProject> Response(Project p, Guid actor, CancellationToken ct)
     {
         var review = await db.ProjectPersonalReviews.AsNoTracking().SingleOrDefaultAsync(r => r.ProjectId == p.Id && r.UserId == actor, ct);
-        return (await WithUploadMetadata(db, [Map(p, actor, review)], ct))[0];
+        return (await WithVerification(await WithUploadMetadata(db, [Map(p, actor, review)], ct), ct))[0];
+    }
+
+    private async Task<HubProject[]> WithVerification(HubProject[] projects, CancellationToken ct)
+    {
+        var summaries = await ProjectVerificationSummaries.LoadAsync(db, projects.Select(p => p.Id).ToArray(),
+            finalizedOnly: false, ct);
+        return projects.Select(p => p with { Verification = summaries.GetValueOrDefault(p.Id) }).ToArray();
     }
 
     internal static async Task<HubProject[]> WithUploadMetadata(UniNetDbContext db, HubProject[] projects, CancellationToken ct)

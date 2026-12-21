@@ -204,27 +204,18 @@ public sealed class PortfolioService(UniNetDbContext db)
         if (ids is not null) query = query.Where(x => ids.Contains(x.Id));
         var projects = await query
             .Include(x => x.Members)
-            .Include(x => x.Verifications).ThenInclude(v => v.Assignments).ThenInclude(a => a.AssignedToUser)
-            .Include(x => x.Verifications).ThenInclude(v => v.Assignments).ThenInclude(a => a.Report)
             .AsSplitQuery().ToListAsync(ct);
+        var summaries = await ProjectVerificationSummaries.LoadAsync(db, projects.Select(x => x.Id).ToArray(),
+            finalizedOnly: true, ct);
         return projects.OrderByDescending(x => x.CompletedAt).ThenBy(x => x.Id).ToDictionary(x => x.Id, x =>
         {
-            var verification = x.Verifications.Where(v => v.FinalizedAt.HasValue)
-                .OrderByDescending(v => v.FinalizedAt).ThenByDescending(v => v.CreatedAt).ThenBy(v => v.Id).FirstOrDefault();
-            var assignment = verification?.Assignments.Where(a => a.Status == VerificationAssignmentStatus.Completed)
-                .OrderByDescending(a => a.AssignedToUserId == verification.FinalizedByUserId)
-                .ThenByDescending(a => a.CompletedAt).ThenByDescending(a => a.AssignedAt).ThenBy(a => a.Id)
-                .FirstOrDefault();
-            var assessor = assignment is null ? null : new AssignmentAssigneeResponse(assignment.AssignedToUserId,
-                assignment.AssignedToUser.FullName, assignment.AssignedToUser.AvatarUrl, assignment.AssignedToUser.Nickname);
-            var totalScore = ProjectAssessmentPolicy.ReadResult(assignment?.Report?.AssessmentJson)?.TotalScore;
             return new PortfolioProject
             {
                 ProjectId = x.Id, Title = x.Title, Description = x.Description, CoverUrl = x.LogoUrl, Type = x.ProjectField,
                 Technologies = x.ProjectSkills.Select(s => s.Skill.Name).Distinct().OrderBy(n => n).ToArray(),
                 Role = x.Members.FirstOrDefault(m => m.UserId == userId && m.Status == ProjectMemberStatus.Active)?.Role ?? x.SubmitterRole,
                 CompletedAt = x.CompletedAt,
-                Verification = verification is null ? null : new(verification.Id, verification.Status.ToString(), verification.FinalizedAt, assessor, totalScore)
+                Verification = summaries.GetValueOrDefault(x.Id)
             };
         });
     }
