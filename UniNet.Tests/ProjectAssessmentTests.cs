@@ -164,6 +164,10 @@ public sealed partial class ProjectVerificationTests
         var verification = Assert.Single(projects).Verification!;
         Assert.Equal(data.Staff.Id, verification.Assessor!.UserId);
         Assert.Equal(80m, verification.TotalScore);
+        Assert.NotNull(verification.VerifiedAt);
+        Assert.Equal(verification.FinalizedAt, verification.VerifiedAt);
+        var hub = await new ProjectHubService(f.Db).GetAsync(project.Id, f.Owner.Id, default);
+        Assert.Equal(verification, hub.Verification);
         var stored = await f.Db.VerificationReports.SingleAsync();
         stored.AssessmentJson = "{}";
         await Assert.ThrowsAsync<InvalidOperationException>(() => f.Db.SaveChangesAsync());
