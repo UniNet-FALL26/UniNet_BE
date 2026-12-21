@@ -150,6 +150,45 @@ public sealed partial class ProjectVerificationTests
         Assert.True((await f.Db.Specializations.SingleAsync(s => s.Id == specialization.Id)).IsActive);
     }
 
+    [Fact]
+    public async Task AssessorCanSelfSelectForMatchingButCannotRemoveSpecializationWithPendingReservation()
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Other.Role = AccountRole.Admin;
+        var assessor = Fixture.Account("SelfSelect", AccountRole.Assessor);
+        f.Db.Accounts.Add(assessor);
+        await f.Db.SaveChangesAsync();
+
+        var specializationId = f.Project.SpecializationId!.Value;
+        var service = new ProfileService(f.Db);
+        var admin = new SpecializationService(f.Db);
+        AssessorProfileRequest Request(string[] selections) => new("SelfSelect", "SelfSelect", null, null, null, null, null, null,
+            new(null, null, 0, selections, null, null, null, null, null));
+        Assert.DoesNotContain((await admin.MatchAsync(f.Other.Id, f.Project.Id)).Assessors, a => a.UserId == assessor.Profile!.Id);
+        await service.Assessor(assessor.Id, Request([specializationId.ToString()]), default);
+        Assert.Contains((await admin.MatchAsync(f.Other.Id, f.Project.Id)).Assessors, a => a.UserId == assessor.Profile!.Id);
+
+        var booking = await f.CreateVerificationAsync();
+        var verification = await f.Db.ProjectVerifications.SingleAsync(v => v.Id == booking.Verification.Id);
+        verification.ReservedVerificatorUserId = assessor.Profile!.Id;
+        verification.BookingStatus = Domain.Enums.VerificationBookingStatus.Held;
+        verification.ReservationId = Guid.NewGuid();
+        verification.ScheduledStartAt = Fixture.Slot().StartAt;
+        verification.ScheduledEndAt = Fixture.Slot().EndAt;
+        verification.ReservedUntil = DateTimeOffset.UtcNow.AddMinutes(30);
+        await f.Db.SaveChangesAsync();
+
+        var error = await Assert.ThrowsAsync<AuthException>(() => service.Assessor(assessor.Id, Request([]), default));
+        Assert.Equal("SPECIALIZATION_IN_USE", error.Code);
+        Assert.Equal(409, error.Status);
+        Assert.Equal(specializationId, Assert.Single(await admin.GetAssessorAsync(f.Other.Id, assessor.Profile.Id, default)).Id);
+
+        verification.ReservedUntil = DateTimeOffset.UtcNow.AddMinutes(-1);
+        await f.Db.SaveChangesAsync();
+        await service.Assessor(assessor.Id, Request([]), default);
+        Assert.DoesNotContain((await admin.MatchAsync(f.Other.Id, f.Project.Id)).Assessors, a => a.UserId == assessor.Profile.Id);
+    }
+
     private static async Task AssertProjectError(string code, Func<Task> action) =>
         Assert.Equal(code, (await Assert.ThrowsAsync<ProjectException>(action)).Code);
 }

@@ -96,12 +96,17 @@ public sealed class SpecializationService(UniNetDbContext db)
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         try
         {
-            if (await db.Specializations.CountAsync(s => ids.Contains(s.Id) && s.IsActive, ct) != ids.Length)
+            var selected = await db.Specializations.AsNoTracking().Where(s => ids.Contains(s.Id) && s.IsActive).ToListAsync(ct);
+            if (selected.Count != ids.Length)
                 throw new ProjectException("INVALID_SPECIALIZATION", "All specializations must exist and be active.", 400);
             var current = await db.AssessorSpecializations.Where(s => s.AssessorUserId == userId).ToListAsync(ct);
             db.AssessorSpecializations.RemoveRange(current.Where(s => !ids.Contains(s.SpecializationId)));
             foreach (var id in ids.Where(id => current.All(s => s.SpecializationId != id)))
                 db.AssessorSpecializations.Add(new() { AssessorUserId = userId, SpecializationId = id });
+            var profile = await db.UserProfiles.SingleAsync(p => p.Id == userId, ct);
+            profile.AssessorJson ??= new AssessorProfileData();
+            profile.AssessorJson.Expertise = ids.Select(id => selected.Single(s => s.Id == id).Name).ToArray();
+            profile.UpdatedAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
         }

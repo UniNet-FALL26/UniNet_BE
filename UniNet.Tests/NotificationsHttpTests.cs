@@ -76,7 +76,9 @@ public sealed class NotificationsHttpTests
         var assessor = new Account { Email = "profile-http@assessor.test", Role = AccountRole.Assessor, Profile = new() { FullName = "Expert", Nickname = "expert" } };
         await using (var scope = api.App.Services.CreateAsyncScope())
         {
-            var db = scope.ServiceProvider.GetRequiredService<UniNetDbContext>(); db.Add(assessor); await db.SaveChangesAsync();
+            var db = scope.ServiceProvider.GetRequiredService<UniNetDbContext>(); db.Add(assessor);
+            db.Specializations.AddRange(new Specialization { Code = "BACKEND", Name = "Backend" }, new Specialization { Code = "CLOUD", Name = "Cloud" });
+            await db.SaveChangesAsync();
         }
         using var owner = api.Client(assessor, "2"); using var student = api.Client(api.Student);
         var input = new AssessorProfileRequest("Expert Updated", "expert", null, null, "Biography", "profile-http@assessor.test", "0968110347", "HCMC",
@@ -84,6 +86,9 @@ public sealed class NotificationsHttpTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await api.Http.PutAsJsonAsync("/api/profile/assessor", input)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await student.PutAsJsonAsync("/api/profile/assessor", input)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await student.DeleteAsync("/api/profile/assessor")).StatusCode);
+        var invalid = await owner.PutAsJsonAsync("/api/profile/assessor",
+            input with { AssessorJson = input.AssessorJson! with { Expertise = ["Not in catalog"] } });
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         (await owner.PutAsJsonAsync("/api/profile/assessor", input)).EnsureSuccessStatusCode();
         using (var response = await owner.GetFromJsonAsync<JsonDocument>("/api/profile/me"))
         {
