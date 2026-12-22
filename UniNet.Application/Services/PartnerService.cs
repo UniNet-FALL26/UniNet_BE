@@ -98,12 +98,12 @@ public sealed class PartnerService(UniNetDbContext db) : IPartnerService
         var job = new Job
         {
             Id = Guid.NewGuid(), PartnerId = profile.Id, Partner = profile,
-            Title = request.Title.Trim(),
-            WorkType = (short)request.WorkType, EmploymentType = (short)request.EmploymentType, JobField = request.JobField.Trim(),
+            Title = request.Title!.Trim(),
+            WorkType = request.WorkType.HasValue ? (short?)request.WorkType.Value : null, EmploymentType = request.EmploymentType.HasValue ? (short?)request.EmploymentType.Value : null, JobField = request.JobField?.Trim(),
             MinSalaryVnd = request.MinSalaryVnd, MaxSalaryVnd = request.MaxSalaryVnd,
-            Location = request.Location.Trim(), Description = request.Description.Trim(),
+            Location = request.Location?.Trim(), Description = request.Description?.Trim(),
             RequiredJson = SerializeRequirements(request), BenefitsJson = JsonSerializer.Serialize(request.Benefits ?? [], JsonOptions),
-            Status = (short)request.Status, StartAt = request.StartAt, Deadline = request.Deadline,
+            Status = (short)request.Status, StartAt = request.StartAt ?? (request.Status == PartnerJobStatus.Published ? now : null), Deadline = request.Deadline,
             CreatedAt = now, UpdatedAt = now
         };
         foreach (var requestedSkill in skills.Where(x => job.JobSkills.All(existing => existing.SkillId != x.skill.Id)))
@@ -124,14 +124,20 @@ public sealed class PartnerService(UniNetDbContext db) : IPartnerService
             .FirstOrDefaultAsync(x => x.Id == jobId, ct)
             ?? throw new PartnerException("JOB_NOT_FOUND", "Job post was not found.", 404);
         var now = DateTimeOffset.UtcNow;
-        var startTimeChanged = job.StartAt?.ToUnixTimeSeconds() / 60 != request.StartAt?.ToUnixTimeSeconds() / 60;
-        var existingStartTimeLocked = job.Status == (short)PartnerJobStatus.Published &&
+        var lockedFields = job.Status != (short)PartnerJobStatus.Draft &&
             (job.StartAt is null || job.StartAt <= now.AddMinutes(5));
-        if (existingStartTimeLocked && startTimeChanged)
-            throw new PartnerException("JOB_START_TIME_LOCKED", "Thời gian bắt đầu đã được khóa vì bài đăng còn không quá 5 phút để bắt đầu nhận hồ sơ.", 409);
-        var keepStartedStartTime = job.Status == (short)PartnerJobStatus.Published &&
-            job.StartAt.HasValue && job.StartAt <= now.AddMinutes(5) && !startTimeChanged;
-        ValidateJob(request, allowLockedStartAt: keepStartedStartTime);
+        if (lockedFields)
+        {
+            ValidateStatus(request.Status, allowExpired: false);
+            ValidateDeadline(request.Deadline, request.Status, now);
+            job.Status = (short)request.Status;
+            job.Deadline = request.Deadline;
+            job.UpdatedAt = now;
+            await db.SaveChangesAsync(ct);
+            var lockedApplicantCount = await db.JobApplications.CountAsync(x => x.JobId == job.Id, ct);
+            return ToJob(job, lockedApplicantCount);
+        }
+        ValidateJob(request);
         var skills = await LoadSkillsAsync(request.Skills, request.Status == PartnerJobStatus.Published, ct);
         var requestedSkills = skills.ToDictionary(x => x.skill.Id);
         foreach (var existing in job.JobSkills.ToList())
@@ -146,18 +152,20 @@ public sealed class PartnerService(UniNetDbContext db) : IPartnerService
                 existing.RequirementType = (short)requestedSkill.requirementType;
             }
         }
-        job.Title = request.Title.Trim();
-        job.WorkType = (short)request.WorkType;
-        job.EmploymentType = (short)request.EmploymentType;
-        job.JobField = request.JobField.Trim();
+        job.Title = request.Title!.Trim();
+        job.WorkType = request.WorkType.HasValue ? (short?)request.WorkType.Value : null;
+        job.EmploymentType = request.EmploymentType.HasValue ? (short?)request.EmploymentType.Value : null;
+        job.JobField = request.JobField?.Trim();
         job.MinSalaryVnd = request.MinSalaryVnd;
         job.MaxSalaryVnd = request.MaxSalaryVnd;
-        job.Location = request.Location.Trim();
-        job.Description = request.Description.Trim();
+        job.Location = request.Location?.Trim();
+        job.Description = request.Description?.Trim();
         job.RequiredJson = SerializeRequirements(request);
         job.BenefitsJson = JsonSerializer.Serialize(request.Benefits ?? [], JsonOptions);
+        var startsImmediatelyOnFirstPublish = request.Status == PartnerJobStatus.Published &&
+            job.Status != (short)PartnerJobStatus.Published && request.StartAt is null;
         job.Status = (short)request.Status;
-        job.StartAt = request.StartAt;
+        job.StartAt = startsImmediatelyOnFirstPublish ? now : request.StartAt;
         job.Deadline = request.Deadline;
         job.UpdatedAt = DateTimeOffset.UtcNow;
         foreach (var requestedSkill in skills.Where(x => job.JobSkills.All(existing => existing.SkillId != x.skill.Id)))
@@ -181,11 +189,6 @@ public sealed class PartnerService(UniNetDbContext db) : IPartnerService
         if (status == PartnerJobStatus.Published) await EnsurePartnerVerifiedAsync(profile, ct);
         if (status == PartnerJobStatus.Published && job.Deadline is not null && job.Deadline <= now)
             throw new PartnerException("INVALID_DEADLINE", "A job with a past deadline cannot be published.");
-        if (status == PartnerJobStatus.Published && job.StartAt is { } startAt)
-        {
-            Require(startAt >= now.AddMinutes(5), "INVALID_START_AT", "Thời gian bắt đầu nhận hồ sơ phải cách hiện tại ít nhất 5 phút.");
-            Require(startAt.Minute % 15 == 0, "INVALID_START_AT", "Thời gian bắt đầu nhận hồ sơ phải theo mốc 15 phút.");
-        }
         job.Status = (short)status;
         job.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
@@ -321,7 +324,7 @@ public sealed class PartnerService(UniNetDbContext db) : IPartnerService
     private static PartnerJobResponse ToJob(Job job, int applicantCount)
     {
         var requirements = DeserializeRequirements(job.RequiredJson);
-        return new(job.Id, job.Title, (JobWorkType)job.WorkType, (JobEmploymentType)job.EmploymentType, job.JobField,
+        return new(job.Id, job.Title, job.WorkType.HasValue ? (JobWorkType?)job.WorkType.Value : null, job.EmploymentType.HasValue ? (JobEmploymentType?)job.EmploymentType.Value : null, job.JobField,
             job.MinSalaryVnd, job.MaxSalaryVnd,
             job.Location, job.Description, GetStatus(job), job.StartAt, job.Deadline,
             requirements.Responsibilities, requirements.RequiredQualifications, requirements.PreferredQualifications,
@@ -382,20 +385,36 @@ public sealed class PartnerService(UniNetDbContext db) : IPartnerService
     private static IReadOnlyList<string> CleanLines(IReadOnlyList<string>? values) =>
         (values ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.Ordinal).ToList();
 
+    private static void ValidateDeadline(DateTimeOffset? deadline, PartnerJobStatus status, DateTimeOffset now)
+    {
+        if (status == PartnerJobStatus.Published)
+            Require(deadline is not null && deadline > now, "INVALID_DEADLINE", "A published job must have a future deadline.");
+        else if (deadline.HasValue)
+            Require(deadline > now, "INVALID_DEADLINE", "An entered application deadline must be in the future.");
+    }
     private static void ValidateJob(SavePartnerJobRequest request, bool allowLockedStartAt = false)
     {
         var now = DateTimeOffset.UtcNow;
         ValidateRequired(request.Title, 255, "Title");
-        ValidateRequired(request.Location, 255, "Location");
-        Require(!string.IsNullOrWhiteSpace(request.Description), "INVALID_DESCRIPTION", "Description is required.");
-        ValidateMax(request.Description, 20000, "Description");
-        Require(Enum.IsDefined(request.WorkType), "INVALID_WORK_TYPE", "Work type is invalid.");
-        Require(Enum.IsDefined(request.EmploymentType), "INVALID_EMPLOYMENT_TYPE", "Employment type is invalid.");
-        ValidateRequired(request.JobField, 150, "JobField");
+        if (request.Status == PartnerJobStatus.Published)
+        {
+            ValidateRequired(request.Location, 255, "Location");
+            ValidateRequired(request.Description, 20000, "Description");
+            ValidateRequired(request.JobField, 150, "JobField");
+            Require(request.WorkType.HasValue && Enum.IsDefined(request.WorkType.Value), "INVALID_WORK_TYPE", "Work type is invalid.");
+            Require(request.EmploymentType.HasValue && Enum.IsDefined(request.EmploymentType.Value), "INVALID_EMPLOYMENT_TYPE", "Employment type is invalid.");
+        }
+        else
+        {
+            ValidateMax(request.Location, 255, "Location");
+            ValidateMax(request.Description, 20000, "Description");
+            ValidateMax(request.JobField, 150, "JobField");
+            Require(!request.WorkType.HasValue || Enum.IsDefined(request.WorkType.Value), "INVALID_WORK_TYPE", "Work type is invalid.");
+            Require(!request.EmploymentType.HasValue || Enum.IsDefined(request.EmploymentType.Value), "INVALID_EMPLOYMENT_TYPE", "Employment type is invalid.");
+        }
         ValidateStatus(request.Status, allowExpired: false);
-        Require(request.Deadline > now || request.Status == PartnerJobStatus.Draft,
-            "INVALID_DEADLINE", "A published job must have a future deadline.");
-        Require(request.StartAt is null || request.StartAt < request.Deadline,
+        ValidateDeadline(request.Deadline, request.Status, now);
+        Require(request.StartAt is null || request.Deadline is null || request.StartAt < request.Deadline,
             "INVALID_DATE_RANGE", "Start date must be before the application deadline.");
         Require(request.StartAt is null || request.StartAt >= now.AddMinutes(5) || allowLockedStartAt,
             "INVALID_START_AT", "Thời gian bắt đầu nhận hồ sơ phải cách hiện tại ít nhất 5 phút.");
@@ -460,7 +479,7 @@ public sealed class PartnerService(UniNetDbContext db) : IPartnerService
         Require((values ?? []).All(x => x is not null), "INVALID_FIELD", $"{field} entries cannot be null.");
         foreach (var value in values ?? []) ValidateMax(value, maxLength, field);
     }
-    private static void ValidateRequired(string value, int maxLength, string field)
+    private static void ValidateRequired(string? value, int maxLength, string field)
         => Require(!string.IsNullOrWhiteSpace(value) && value.Trim().Length <= maxLength, "INVALID_FIELD", $"{field} is required and must be at most {maxLength} characters.");
     private static void ValidateMax(string? value, int maxLength, string field)
         => Require(value is null || value.Length <= maxLength, "INVALID_FIELD", $"{field} must be at most {maxLength} characters.");    private static void Require(bool condition, string code, string message, int status = 400)

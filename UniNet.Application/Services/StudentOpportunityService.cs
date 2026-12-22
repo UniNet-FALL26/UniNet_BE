@@ -98,8 +98,8 @@ public sealed class StudentOpportunityService(UniNetDbContext db, PortfolioServi
             .Where(x => x.PartnerId == partner.Id && x.Status == (short)PartnerJobStatus.Published &&
                 (x.StartAt == null || x.StartAt <= now) && (x.Deadline == null || x.Deadline > now))
             .OrderByDescending(x => x.CreatedAt)
-            .Select(x => new PublicPartnerJobResponse(x.Id, x.Title, (JobWorkType)x.WorkType,
-                (JobEmploymentType)x.EmploymentType, x.JobField,
+            .Select(x => new PublicPartnerJobResponse(x.Id, x.Title, (x.WorkType.HasValue ? (JobWorkType?)x.WorkType.Value : null),
+                (x.EmploymentType.HasValue ? (JobEmploymentType?)x.EmploymentType.Value : null), x.JobField,
                 x.MinSalaryVnd, x.MaxSalaryVnd, x.Location, x.Deadline))
             .ToListAsync(ct);
         return new PublicPartnerProfileResponse(partner.Id, partner.OrganizationName ?? partner.FullName,
@@ -205,7 +205,7 @@ public sealed class StudentOpportunityService(UniNetDbContext db, PortfolioServi
         catch (JsonException) { }
         var profile = job.Partner;
         var websites = PartnerWebsiteLinks.ParseStored(profile.Website);
-        return new(job.Id, job.Title, (JobWorkType)job.WorkType, (JobEmploymentType)job.EmploymentType, job.JobField,
+        return new(job.Id, job.Title, job.WorkType.HasValue ? (JobWorkType?)job.WorkType.Value : null, job.EmploymentType.HasValue ? (JobEmploymentType?)job.EmploymentType.Value : null, job.JobField,
             job.MinSalaryVnd, job.MaxSalaryVnd,
             job.Location, job.Description, job.StartAt, job.Deadline, Lines("responsibilities"),
             Lines("requiredQualifications"), Lines("preferredQualifications"), Lines("projectAreas"),

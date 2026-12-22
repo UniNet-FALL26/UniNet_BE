@@ -771,7 +771,7 @@ public sealed partial class UniNetDbContext(DbContextOptions<UniNetDbContext> op
             e.Property(x => x.Title).HasMaxLength(255).IsRequired();
             e.Property(x => x.WorkType).HasColumnType("smallint");
             e.Property(x => x.EmploymentType).HasColumnType("smallint");
-            e.Property(x => x.JobField).HasMaxLength(150).IsRequired();
+            e.Property(x => x.JobField).HasMaxLength(150);
             e.Property(x => x.MinSalaryVnd).HasPrecision(14, 0);
             e.Property(x => x.MaxSalaryVnd).HasPrecision(14, 0);
             e.Property(x => x.Location).HasMaxLength(255);
