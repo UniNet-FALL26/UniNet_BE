@@ -39,6 +39,7 @@ public sealed partial class ProjectVerificationTests
         var payment = await f.Db.Transactions.SingleAsync();
         payment.Amount = 100_001;
         payment.VerificationAssessorAmount = 50_001;
+        payment.AppliedCommissionRate = null; // Historical amount must be preserved without inventing its original rate.
         if (!eligible) payment.FailureReason = "PAYMENT_UNDER_REVIEW";
         await f.Db.SaveChangesAsync();
         var finance = new FinanceService(f.Db);
@@ -47,6 +48,13 @@ public sealed partial class ProjectVerificationTests
         var service = new ReportService(f.Db);
 
         Assert.Empty(await f.Db.Set<WalletEntry>().ToListAsync());
+        var pending = await finance.HistoryAsync(data.Staff.AccountId, default);
+        Assert.Equal(eligible ? 50_001m : 0m, pending.Balance.PendingBalance);
+        Assert.Equal(0m, pending.Balance.Available);
+        Assert.Equal(eligible ? 1 : 0, pending.PendingIncomes.Count);
+        Assert.Equal(100_001m, (await finance.SummaryAsync(f.Other.Id, default)).VerificationHeldAmount);
+        Assert.Equal("INSUFFICIENT_BALANCE", (await Assert.ThrowsAsync<AuthException>(() => finance.RequestAsync(
+            data.Staff.AccountId, new(Guid.NewGuid(), 1, "Bank", "123", "Owner"), default))).Code);
         await service.SubmitAsync(data.Staff.AccountId, FinalReport(data.Assignment, outcome));
         f.Db.ChangeTracker.Clear();
         await Assert.ThrowsAsync<ReportException>(() =>
@@ -60,8 +68,38 @@ public sealed partial class ProjectVerificationTests
             Assert.Equal($"VERIFICATION-COMMISSION:{data.Case:D}".ToUpperInvariant(), entry.SourceReference);
         }
         else Assert.Empty(entries);
+        var completed = await finance.HistoryAsync(data.Staff.AccountId, default);
+        Assert.Equal(0m, completed.Balance.PendingBalance);
+        Assert.Equal(eligible ? 50_001m : 0m, completed.Balance.Available);
+        Assert.Empty(completed.PendingIncomes);
+        Assert.Null((await f.Db.Transactions.SingleAsync()).AppliedCommissionRate);
+        Assert.Equal(eligible ? 0m : 100_001m, (await finance.SummaryAsync(f.Other.Id, default)).VerificationHeldAmount);
         Assert.Equal(eligible ? 50_000m : 0m,
             (await finance.SummaryAsync(f.Other.Id, default)).VerificationPlatformRevenue);
+    }
+
+    [Fact]
+    public async Task CancelledVerificationRemainsHeldUntilRefundActuallySucceeds()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var data = await PrepareFinalReportAsync(f);
+        var finance = new FinanceService(f.Db);
+        var payment = await f.Db.Transactions.SingleAsync();
+        var verification = await f.Db.ProjectVerifications.SingleAsync();
+        var assignment = await f.Db.VerificationAssignments.SingleAsync();
+        Assert.True((await finance.WalletAsync(data.Staff.AccountId, default)).PendingBalance > 0);
+        verification.Status = ProjectVerificationStatus.Cancelled;
+        verification.BookingStatus = VerificationBookingStatus.Cancelled;
+        assignment.Status = VerificationAssignmentStatus.Cancelled;
+        var refund = new RefundTransaction { TransactionId = payment.Id, Amount = payment.Amount, Status = PaymentStatus.Pending, Reason = "Cancelled", PaymentProvider = "Manual" };
+        f.Db.RefundTransactions.Add(refund);
+        await f.Db.SaveChangesAsync();
+        Assert.Equal(0m, (await finance.WalletAsync(data.Staff.AccountId, default)).PendingBalance);
+        Assert.Equal(payment.Amount, (await finance.SummaryAsync(f.Other.Id, default)).VerificationHeldAmount);
+        refund.Status = PaymentStatus.Success;
+        await f.Db.SaveChangesAsync();
+        Assert.Equal(0m, (await finance.SummaryAsync(f.Other.Id, default)).VerificationHeldAmount);
+        Assert.Empty(await f.Db.Set<WalletEntry>().ToListAsync());
     }
 
     [Theory]

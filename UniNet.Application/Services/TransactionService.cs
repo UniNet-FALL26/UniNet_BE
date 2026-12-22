@@ -60,6 +60,7 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
             {
                 Id = Guid.NewGuid(), UserId = verification.RequestByUserId, PackageId = package.Id,
                 Amount = package.Price, Status = PaymentStatus.Pending, PaymentMethod = provider.Name,
+                AppliedCommissionRate = (short)await VerificationCommission.GetRateAsync(db, ct),
                 // 52-bit random codes remain exact in both .NET Int64 and JavaScript numbers.
                 ProviderOrderCode = ((BitConverter.ToUInt64(RandomNumberGenerator.GetBytes(8)) &
                     ((1UL << 52) - 1)) + 1).ToString(CultureInfo.InvariantCulture),
@@ -249,6 +250,8 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
                 transaction.FailureReason = alreadyPaid ? TransactionMapping.DuplicatePaymentReview : null;
                 if (!alreadyPaid)
                 {
+                    // Preserve the checkout rate even if reconciliation or booking recovery is delayed.
+                    await VerificationCommission.CaptureAsync(db, transaction, ct);
                     var validHold = verification.Status == ProjectVerificationStatus.Pending && verification.FinalizedAt == null &&
                         verification.BookingStatus == VerificationBookingStatus.Held && verification.ReservedUntil > now &&
                         verification.ScheduledStartAt > now && transaction.ExpiredAt > now &&
@@ -266,7 +269,6 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
                         catch (ProjectVerificationException) { transaction.FailureReason = TransactionMapping.BookingPaymentReview; }
                         if (transaction.FailureReason == null)
                         {
-                            await VerificationCommission.CaptureAsync(db, transaction, ct);
                             verification.BookingStatus = VerificationBookingStatus.Confirmed;
                             verification.BookingConfirmedAt = now;
                             verification.AssignmentEligibleAt = now;

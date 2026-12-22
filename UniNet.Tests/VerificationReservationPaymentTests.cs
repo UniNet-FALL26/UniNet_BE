@@ -46,6 +46,7 @@ public sealed partial class TransactionTests
         Assert.Equal(PaymentStatus.Success, payment.Status);
         Assert.False(payment.RequiresReview);
         Assert.Null(payment.DiagnosticCode);
+        Assert.Equal<short?>(80, (await f.Db.Transactions.SingleAsync()).AppliedCommissionRate);
         var repeated = await Assert.ThrowsAsync<ProjectVerificationException>(() =>
             admin.RecoverPaidBookingAsync(f.Verification.Id, f.Other.Id, request));
         Assert.Equal("BOOKING_RECOVERY_NOT_ALLOWED", repeated.Code);
@@ -103,6 +104,10 @@ public sealed partial class TransactionTests
         await using var f = await Fixture.CreateAsync();
         var checkout = await f.CheckoutAsync();
         Assert.Equal(VerificationBookingStatus.Held, f.Verification.BookingStatus);
+        Assert.Equal<short?>(80, (await f.Db.Transactions.SingleAsync()).AppliedCommissionRate);
+        f.Other.Role = UniNet.Domain.AccountRole.Admin;
+        await f.Db.SaveChangesAsync();
+        await new FinanceService(f.Db).SetVerificationCommissionAsync(f.Other.Id, new(60), default);
         f.Provider.WebhookResult = FakeProvider.Result(checkout.ProviderOrderCode!, 37000, PaymentStatus.Success);
         await f.Service.HandlePayOSWebhookAsync(default);
         var confirmedAt = f.Verification.BookingConfirmedAt;
@@ -110,6 +115,7 @@ public sealed partial class TransactionTests
         Assert.Equal(VerificationBookingStatus.Confirmed, f.Verification.BookingStatus);
         Assert.Equal(confirmedAt, f.Verification.AssignmentEligibleAt);
         Assert.Equal(29_600m, (await f.Db.Transactions.SingleAsync()).VerificationAssessorAmount);
+        Assert.Equal<short?>(80, (await f.Db.Transactions.SingleAsync()).AppliedCommissionRate);
         Assert.Empty(await f.Db.Set<UniNet.Domain.Entities.WalletEntry>().ToListAsync());
         await f.Service.HandlePayOSWebhookAsync(default);
         await new VerificationReservationTasks(f.Db).ExpireAsync(DateTimeOffset.UtcNow.AddDays(1));
@@ -163,11 +169,17 @@ public sealed partial class TransactionTests
         var assignment = await f.Db.VerificationAssignments.Include(a => a.AssignedToUser).SingleAsync();
         Assert.Equal("FirstEligible", assignment.AssignedToUser.FullName);
         Assert.Null(assignment.AdminId);
+        var finance = new FinanceService(f.Db);
+        Assert.Equal(29_600m, (await finance.WalletAsync(assignment.AssignedToUser.AccountId, default)).PendingBalance);
+        Assert.Equal(0m, (await finance.WalletAsync(later.User.AccountId, default)).PendingBalance);
         var replacement = await new AssignmentService(f.Db).ReplaceVerificatorAsync(assignment.Id, f.Other.Id,
             new(later.UserId, "Manual replacement"));
         Assert.Equal(later.UserId, replacement.AssignedToUserId);
         Assert.Equal(f.Other.Profile!.Id, replacement.AdminId);
         Assert.Equal(VerificationAssignmentStatus.Cancelled, assignment.Status);
+        Assert.Equal(0m, (await finance.WalletAsync(assignment.AssignedToUser.AccountId, default)).PendingBalance);
+        Assert.Equal(29_600m, (await finance.WalletAsync(later.User.AccountId, default)).PendingBalance);
+        Assert.Equal(37_000m, (await finance.SummaryAsync(f.Other.Id, default)).VerificationHeldAmount);
     }
 
     [Fact]

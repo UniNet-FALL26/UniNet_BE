@@ -158,6 +158,7 @@ public sealed partial class TransactionTests
         var response = await f.Service.HandlePayOSWebhookAsync(default);
         Assert.True(response.Processed);
         var first = await f.Service.GetAsync(f.Verification.Id, created.Id, f.Owner.Id);
+        var firstAssignment = Assert.Single(await f.Db.VerificationAssignments.ToListAsync());
         await f.Service.HandlePayOSWebhookAsync(default);
         f.Provider.WebhookResult = f.Provider.WebhookResult with { Status = PaymentStatus.Pending };
         await f.Service.HandlePayOSWebhookAsync(default);
@@ -166,7 +167,7 @@ public sealed partial class TransactionTests
         Assert.Equal(first.PaidAt, second.PaidAt);
         Assert.Equal(first.UpdatedAt, second.UpdatedAt);
         Assert.Single(await f.Db.Transactions.ToListAsync());
-        Assert.Empty(await f.Db.VerificationAssignments.ToListAsync());
+        Assert.Equal(firstAssignment.Id, Assert.Single(await f.Db.VerificationAssignments.ToListAsync()).Id);
         Assert.Empty(await f.Db.RefundTransactions.ToListAsync());
         Assert.Equal(ProjectVerificationStatus.Pending, f.Verification.Status);
     }

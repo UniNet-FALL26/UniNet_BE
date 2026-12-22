@@ -46,6 +46,8 @@ public sealed class AdminProjectVerificationService(UniNetDbContext db, IConfigu
         await new VerificationEligibility(db).RequireCaseAsync(verification, ct);
         if (!await new ProjectVerificationService(db, settings).HasConfirmationCapacityAsync(verification, ct))
             throw Error("BOOKING_CAPACITY_UNAVAILABLE", "The original meeting no longer has available capacity.", 409);
+        if (payment.VerificationAssessorAmount == null && payment.AppliedCommissionRate == null)
+            throw Error("VERIFICATION_COMMISSION_SNAPSHOT_MISSING", "The historical payment has no commission snapshot. Contact finance for reconciliation.", 409);
         verification.BookingStatus = VerificationBookingStatus.Confirmed;
         verification.BookingConfirmedAt = now;
         verification.AssignmentEligibleAt = now;

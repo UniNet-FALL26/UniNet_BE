@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using UniNet.Domain;
 using UniNet.Domain.Entities;
+using UniNet.Domain.Enums;
 using UniNet.Infrastructure.Data;
 
 namespace UniNet.Application.Services;
@@ -11,8 +12,9 @@ public sealed record WalletCreditRequest(Guid AccountId, decimal Amount, string 
 public sealed record WithdrawalRequest(Guid RequestKey, decimal Amount, string BankName, string BankAccountNumber, string BankAccountHolder);
 public sealed record FinanceReviewRequest(bool Approve, string Reason);
 public sealed record PayoutConfirmation(string PayingAccount, string BankReference);
-public sealed record WalletBalance(decimal Balance, decimal Reserved, decimal Available);
-public sealed record WalletPage(WalletBalance Balance, IReadOnlyList<WalletEntry> Entries, IReadOnlyList<WalletWithdrawal> Withdrawals);
+public sealed record WalletBalance(decimal Balance, decimal Reserved, decimal Available, decimal PendingBalance = 0);
+public sealed record PendingVerificationIncome(Guid VerificationId, string ProjectTitle, decimal Amount, short? AppliedCommissionRate);
+public sealed record WalletPage(WalletBalance Balance, IReadOnlyList<WalletEntry> Entries, IReadOnlyList<WalletWithdrawal> Withdrawals, IReadOnlyList<PendingVerificationIncome> PendingIncomes);
 public sealed record FinancePage<T>(IReadOnlyList<T> Items, int Page, int PageSize, int Total);
 
 public sealed partial class FinanceService(UniNetDbContext db, UniNet.Application.Interfaces.IPaymentProvider? paymentProvider = null)
@@ -58,13 +60,46 @@ public sealed partial class FinanceService(UniNetDbContext db, UniNet.Applicatio
         var reserved = await Sum(db.Set<WalletWithdrawal>().Where(w => w.AccountId == owner && (w.State == WithdrawalState.Requested || w.State == WithdrawalState.Approved || w.State == WithdrawalState.Ordered)).Select(w => w.Amount), ct);
         return new(balance, reserved, balance - reserved);
     }
-    public async Task<WalletBalance> WalletAsync(Guid owner, CancellationToken ct) { await Owner(owner, ct); return await Balance(owner, ct); }
-    public async Task<WalletPage> HistoryAsync(Guid owner, CancellationToken ct)
+    private IQueryable<Transaction> AcceptedVerificationPayments() => db.Transactions.AsNoTracking().Where(t =>
+        t.Verification != null && t.Status == PaymentStatus.Success && t.FailureReason == null &&
+        t.Verification.BookingStatus == VerificationBookingStatus.Confirmed && t.Verification.BookingConfirmedAt != null &&
+        t.PackageId == t.Verification.PackageId && t.UserId == t.Verification.RequestByUserId &&
+        t.VerificationReservationId == t.Verification.ReservationId &&
+        !t.RefundTransactions.Any(r => r.Status == PaymentStatus.Pending || r.Status == PaymentStatus.Success));
+
+    private IQueryable<Transaction> PendingVerificationPayments(Guid owner) => AcceptedVerificationPayments().Where(t =>
+        t.VerificationAssessorAmount != null && t.Verification!.Status == ProjectVerificationStatus.Pending &&
+        t.Verification.FinalizedAt == null && t.Verification.Assignments.Any(a => a.AssignedToUser.AccountId == owner &&
+            (a.Status == VerificationAssignmentStatus.Assigned || a.Status == VerificationAssignmentStatus.Overdue) &&
+            a.ReplacedAt == null && EF.Property<Guid?>(a, "ReplacedById") == null && a.Report == null) &&
+        !db.Transactions.Any(other => other.Id != t.Id && other.VerificationId == t.VerificationId &&
+            other.Status == PaymentStatus.Success && other.FailureReason == null && other.PackageId == t.PackageId &&
+            other.UserId == t.UserId && other.VerificationReservationId == t.VerificationReservationId &&
+            !other.RefundTransactions.Any(r => r.Status == PaymentStatus.Pending || r.Status == PaymentStatus.Success)));
+
+    // Read all displayed wallet figures from one database snapshot; a report may settle concurrently.
+    private async Task<T> ReadFinanceSnapshot<T>(Func<Task<T>> read, CancellationToken ct)
     {
-        await Owner(owner, ct);
-        return new(await Balance(owner, ct), await db.Set<WalletEntry>().AsNoTracking().Where(e => e.AccountId == owner).OrderByDescending(e => e.CreatedAt).Take(100).ToListAsync(ct),
-            await db.Set<WalletWithdrawal>().AsNoTracking().Where(e => e.AccountId == owner).OrderByDescending(e => e.CreatedAt).Take(100).ToListAsync(ct));
+        if (db.Database.CurrentTransaction != null) return await read();
+        await using var tx = await db.Database.BeginTransactionAsync(db.Database.IsNpgsql() ? IsolationLevel.RepeatableRead : IsolationLevel.Serializable, ct);
+        var result = await read();
+        await tx.CommitAsync(ct);
+        return result;
     }
+
+    public Task<WalletBalance> WalletAsync(Guid owner, CancellationToken ct) => ReadFinanceSnapshot(async () => {
+        await Owner(owner, ct);
+        return (await Balance(owner, ct)) with { PendingBalance = await Sum(PendingVerificationPayments(owner).Select(t => t.VerificationAssessorAmount!.Value), ct) };
+    }, ct);
+    public Task<WalletPage> HistoryAsync(Guid owner, CancellationToken ct) => ReadFinanceSnapshot(async () => {
+        await Owner(owner, ct);
+        var pending = PendingVerificationPayments(owner);
+        var balance = (await Balance(owner, ct)) with { PendingBalance = await Sum(pending.Select(t => t.VerificationAssessorAmount!.Value), ct) };
+        return new WalletPage(balance, await db.Set<WalletEntry>().AsNoTracking().Where(e => e.AccountId == owner).OrderByDescending(e => e.CreatedAt).Take(100).ToListAsync(ct),
+            await db.Set<WalletWithdrawal>().AsNoTracking().Where(e => e.AccountId == owner).OrderByDescending(e => e.CreatedAt).Take(100).ToListAsync(ct),
+            await pending.OrderByDescending(t => t.CreatedAt).ThenBy(t => t.Id).Take(100).Select(t => new PendingVerificationIncome(
+                t.VerificationId!.Value, t.Verification!.Project.Title, t.VerificationAssessorAmount!.Value, t.AppliedCommissionRate)).ToListAsync(ct));
+    }, ct);
     public async Task<WalletEntry> CreditAsync(Guid actor, WalletCreditRequest request, CancellationToken ct)
     {
         await NotificationPermissionPolicy.RequireAsync(db, actor, NotificationPermissionPolicy.WalletCredit, ct);

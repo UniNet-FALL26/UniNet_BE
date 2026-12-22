@@ -20,6 +20,8 @@ internal static class FinanceConfiguration
             e.HasData(new VerificationCommissionSettings { Id = 1, AssessorRate = VerificationCommissionSettings.DefaultAssessorRate });
         });
         model.Entity<Transaction>().Property(x => x.VerificationAssessorAmount).HasPrecision(18, 0);
+        model.Entity<Transaction>().ToTable("Transactions", t => t.HasCheckConstraint(
+            "CK_Transactions_AppliedCommissionRate", "\"AppliedCommissionRate\" BETWEEN 0 AND 100"));
         model.Entity<WalletEntry>(e =>
         {
             e.ToTable("WalletEntries", t => t.HasCheckConstraint("CK_WalletEntries_Amount", "\"Amount\" <> 0 AND ((\"Amount\" > 0 AND \"WithdrawalId\" IS NULL) OR (\"Amount\" < 0 AND \"WithdrawalId\" IS NOT NULL))"));

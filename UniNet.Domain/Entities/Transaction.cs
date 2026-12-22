@@ -15,6 +15,7 @@ namespace UniNet.Domain.Entities
         public PaymentStatus Status { get; set; }
         public decimal Amount { get; set; }
         public decimal? VerificationAssessorAmount { get; set; }
+        public short? AppliedCommissionRate { get; set; }
         public string? PaymentRef { get; set; }
         public string? PaymentQrCode { get; set; }
         public string? VerificationCheckoutUrl { get; set; }

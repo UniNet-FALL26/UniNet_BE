@@ -505,6 +505,7 @@ public sealed partial class ProjectVerificationTests
             {
                 Id = Guid.NewGuid(), UserId = owner.Profile!.Id, PackageId = Package.Id, Amount = Package.Price,
                 Status = status, CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow,
+                AppliedCommissionRate = 80, VerificationAssessorAmount = status == PaymentStatus.Success ? decimal.Round(Package.Price * 80 / 100, 0, MidpointRounding.AwayFromZero) : null,
                 VerificationId = id, VerificationReservationId = verification.ReservationId
             });
             await Db.SaveChangesAsync();
