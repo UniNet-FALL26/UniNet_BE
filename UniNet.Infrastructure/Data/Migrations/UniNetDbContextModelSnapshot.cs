@@ -2536,11 +2536,10 @@ namespace UniNet.Infrastructure.Data.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("text");
 
-                    b.Property<short>("EmploymentType")
+                    b.Property<short?>("EmploymentType")
                         .HasColumnType("smallint");
 
                     b.Property<string>("JobField")
-                        .IsRequired()
                         .HasMaxLength(150)
                         .HasColumnType("character varying(150)");
 
@@ -2581,7 +2580,7 @@ namespace UniNet.Infrastructure.Data.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(0);
 
-                    b.Property<short>("WorkType")
+                    b.Property<short?>("WorkType")
                         .HasColumnType("smallint");
 
                     b.HasKey("Id");

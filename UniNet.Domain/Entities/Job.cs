@@ -5,9 +5,9 @@ public sealed class Job
     public Guid Id { get; set; } = Guid.NewGuid();
     public Guid PartnerId { get; set; }
     public string Title { get; set; } = "";
-    public short WorkType { get; set; }
-    public short EmploymentType { get; set; }
-    public string JobField { get; set; } = "";
+    public short? WorkType { get; set; }
+    public short? EmploymentType { get; set; }
+    public string? JobField { get; set; }
     public decimal? MinSalaryVnd { get; set; }
     public decimal? MaxSalaryVnd { get; set; }
     public string? Location { get; set; }
