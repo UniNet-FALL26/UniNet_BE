@@ -90,14 +90,16 @@ public sealed class ProjectMemberService(
     }
 
     // ============ GET PROJECT MEMBERS ============
-    public async Task<ProjectMembersListResponse> GetProjectMembersAsync(Guid projectId, CancellationToken ct)
+    public async Task<ProjectMembersListResponse> GetProjectMembersAsync(Guid projectId, CancellationToken ct, Guid? accountId = null)
     {
         var project = await db.Projects
             .Include(p => p.Creator)
             .Include(p => p.Members).ThenInclude(m => m.User)
             .FirstOrDefaultAsync(p => p.Id == projectId, cancellationToken: ct);
 
-        if (project == null || project.Status == ProjectStatus.Hidden) throw new ProjectMemberException("PROJECT_NOT_FOUND", "Project not found.", 404);
+        if (project == null ||
+            (project.Status == ProjectStatus.Hidden && !await ProjectMembership.CanReadHiddenAsync(db, projectId, accountId, ct)))
+            throw new ProjectMemberException("PROJECT_NOT_FOUND", "Project not found.", 404);
 
         var members = project.Members
             .Where(m => m.Status == ProjectMemberStatus.Active && m.UserId != project.CreatorId)

@@ -71,7 +71,12 @@ public partial class CommunityService
     public async Task<ContentReportResponse> GetContentReportAsync(Guid accountId, Guid reportId, CancellationToken ct)
     {
         await RequireCommunityReviewAsync(accountId, ct);
-        return await LoadContentReportAsync(reportId, ct);
+        var report = await LoadContentReportAsync(reportId, ct);
+        if (report.ProjectId is not Guid projectId) return report;
+
+        var project = await new ProjectHubService(_context).GetReportedProjectAsync(projectId, ct)
+            ?? throw new CommunityException("PROJECT_NOT_FOUND", "Project not found.", 404);
+        return report with { Project = project };
     }
 
     public async Task<ContentReportResponse> ReviewContentReportAsync(

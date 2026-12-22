@@ -15,6 +15,62 @@ namespace UniNet.Tests;
 public sealed class ProjectHubTests
 {
     [Theory]
+    [InlineData(ProjectMemberStatus.Left)]
+    [InlineData(ProjectMemberStatus.Kicked)]
+    public async Task HiddenProjectRemainsVisibleToOwnerAndActiveMembersOnly(ProjectMemberStatus formerStatus)
+    {
+        await using var f = await Fixture.Create();
+        var p = await f.Internal();
+        // Keep an open recruitment intentionally: Hidden must override it in discovery.
+        await f.Service.RecruitmentAsync(p.Id, f.Owner.Id, new() { Status = 1,
+            Positions = [new() { Id = "dev", Name = "Developer", Quantity = 2 }] }, default);
+        f.Db.ProjectMembers.AddRange(
+            new ProjectMember { ProjectId = p.Id, UserId = f.Other.Profile!.Id,
+                Role = "Developer", Status = ProjectMemberStatus.Active },
+            new ProjectMember { ProjectId = p.Id, UserId = f.Third.Profile!.Id,
+                Role = "Developer", Status = formerStatus, LeftAt = DateTimeOffset.UtcNow });
+        var entity = await f.Db.Projects.SingleAsync(x => x.Id == p.Id);
+        entity.Status = ProjectStatus.Hidden;
+        await f.Db.SaveChangesAsync();
+        f.Db.ChangeTracker.Clear();
+
+        var legacy = new ProjectService(f.Db, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        var members = new ProjectMemberService(f.Db);
+        foreach (var actor in new[] { f.Owner, f.Other })
+        {
+            Assert.Equal(p.Id, Assert.Single((await f.Service.MineAsync(actor.Id, 1, 10, null, default)).Items).Id);
+            var detail = await f.Service.GetAsync(p.Id, actor.Id, default);
+            Assert.Equal((short)ProjectStatus.Hidden, detail.Status);
+            Assert.Equal(actor.Id == f.Owner.Id, detail.IsOwner);
+            Assert.Equal(p.Id, (await legacy.GetProjectDetailsAsync(p.Id, actor.Id, default)).Id);
+            Assert.Equal(p.Id, Assert.Single((await legacy.ListUserProjectsAsync(actor.Id)).projects).Id);
+            Assert.Equal(p.Id, Assert.Single((await legacy.GetProjectsByStatusAsync(actor.Id, ProjectStatus.Hidden)).Projects).Id);
+            Assert.Equal(2, (await members.GetProjectMembersAsync(p.Id, default, actor.Id)).Members.Count);
+            var blocked = await Assert.ThrowsAsync<ProjectException>(() =>
+                f.Service.UpdateAsync(p.Id, actor.Id, new() { Title = "Not allowed" }, default));
+            Assert.Equal("PROJECT_HIDDEN", blocked.Code);
+            Assert.Empty((await f.Service.DiscoverAsync(actor.Id, 1, 10, null, default)).Items);
+        }
+
+        Assert.Empty((await f.Service.MineAsync(f.Third.Id, 1, 10, null, default)).Items);
+        Assert.Empty((await legacy.ListUserProjectsAsync(f.Third.Id)).projects);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ProjectException>(() =>
+            f.Service.GetAsync(p.Id, f.Third.Id, default))).Status);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ProjectException>(() =>
+            legacy.GetProjectDetailsAsync(p.Id, f.Third.Id, default))).Status);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ProjectMemberException>(() =>
+            members.GetProjectMembersAsync(p.Id, default, f.Third.Id))).Status);
+        Assert.Equal(404, (await Assert.ThrowsAsync<ProjectMemberException>(() =>
+            members.GetProjectMembersAsync(p.Id, default))).Status);
+        f.Db.ChangeTracker.Clear();
+        var partner = await f.Db.Accounts.SingleAsync(a => a.Id == f.Third.Id);
+        partner.Role = AccountRole.Partner;
+        await f.Db.SaveChangesAsync();
+        Assert.Equal(404, (await Assert.ThrowsAsync<ProjectException>(() =>
+            f.Service.GetAsync(p.Id, partner.Id, default))).Status);
+    }
+
+    [Theory]
     [InlineData("Thư viện tác phẩm")]
     [InlineData("thu vien tac pham")]
     [InlineData("THU VIEN TAC PHAM")]

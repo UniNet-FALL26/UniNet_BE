@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using UniNet.Domain;
 using UniNet.Domain.Enums;
 using UniNet.Infrastructure.Data;
 
@@ -25,4 +26,13 @@ internal static class ProjectMembership
     public static Task<bool> IsEffectiveMemberAsync(
         UniNetDbContext db, Guid projectId, Guid userProfileId, CancellationToken ct) =>
         EffectiveMemberIds(db, projectId).AnyAsync(id => id == userProfileId, ct);
+
+    public static Task<bool> CanReadHiddenAsync(UniNetDbContext db, Guid projectId, Guid? accountId, CancellationToken ct)
+    {
+        if (accountId == null) return Task.FromResult(false);
+        var memberIds = EffectiveMemberIds(db, projectId);
+        return db.UserProfiles.AnyAsync(u => u.AccountId == accountId &&
+            u.Account.Role == AccountRole.Student && u.Account.Status == AccountStatus.Active &&
+            memberIds.Contains(u.Id), ct);
+    }
 }

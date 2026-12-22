@@ -28,11 +28,32 @@ public sealed class CommunityNotificationTests
         var owner = User("owner", AccountRole.Student);
         var reporter = User("reporter", AccountRole.Student);
         var moderator = User("moderator", AccountRole.Moderator);
-        db.Accounts.AddRange(owner, reporter, moderator);
+        var admin = User("admin", AccountRole.Admin);
+        var deniedModerator = User("denied-moderator", AccountRole.Moderator);
+        db.Accounts.AddRange(owner, reporter, moderator, admin, deniedModerator);
+        db.Set<NotificationPermissionOverride>().Add(new() { AccountId = deniedModerator.Id,
+            Permission = NotificationPermissionPolicy.CommunityReview, IsGranted = false });
         var project = new Project { Creator = owner.Profile!, Title = "Recruiting project", Description = "Description",
             ProjectField = "Software", Status = ProjectStatus.Active, Visibility = ProjectVisibility.Public,
+            LogoUrl = "https://files.test/logo.png", Technologies = """["React","PostgreSQL"]""",
+            Specialization = new Specialization { Code = "SE-REPORT", Name = "Software engineering" },
             RecruitmentStatus = RecruitmentStatus.Open,
-            Recruitment = new ProjectRecruitment { Status = ProjectRecruitmentStatus.Open } };
+            Recruitment = new ProjectRecruitment { Status = ProjectRecruitmentStatus.Open, Description = "Looking for developers",
+                Positions = """[{"id":"dev","name":"Developer","quantity":1,"requirements":["React"]}]""" },
+            Details = new ProjectDetail
+            {
+                Description = "Full technical description",
+                Features = """["Login","Search"]""",
+                Results = """{"problem":"Manual process","solution":"Web application","objectives":["Automate"],"achievements":["Prototype"]}""",
+                Documents = """[{"url":"https://files.test/spec.pdf","name":"Specification","type":"document"}]""",
+                Media = """[{"url":"https://files.test/demo.png","name":"Demo","type":"image"}]""",
+                Links = """[{"label":"Demo","url":"https://example.test"}]""",
+                StartDate = new DateOnly(2026, 12, 1)
+            },
+            Members = [new ProjectMember { User = owner.Profile!, Role = "Leader", Status = ProjectMemberStatus.Active }]
+        };
+        db.UploadedFiles.Add(new UploadedFile { OwnerAccount = owner, PublicId = "spec", Url = "https://files.test/spec.pdf",
+            FileName = "spec.pdf", Format = "pdf", ResourceType = "raw", SizeBytes = 2048 });
         db.Projects.Add(project);
         await db.SaveChangesAsync();
         var service = new CommunityService(db, null!);
@@ -45,11 +66,57 @@ public sealed class CommunityNotificationTests
             service.ReportProjectAsync(project.Id, reporter.Id, new() { Reason = "Spam" }, default));
         Assert.Equal("PROJECT_ALREADY_REPORTED", duplicate.Code);
 
+        async Task AssertProjectDetail(Guid accountId, ProjectStatus expectedStatus)
+        {
+            var detail = await service.GetContentReportAsync(accountId, report.Id, default);
+            var content = Assert.IsType<UniNet.Application.DTOs.Projects.HubProject>(detail.Project);
+            Assert.Equal(project.Id, content.Id);
+            Assert.Equal((short)expectedStatus, content.Status);
+            Assert.Equal("https://files.test/logo.png", content.LogoUrl);
+            Assert.Equal(new[] { "React", "PostgreSQL" }, content.Technologies);
+            Assert.Equal("Full technical description", content.Details.Description);
+            Assert.Equal(new[] { "Login", "Search" }, content.Details.Features);
+            Assert.Equal("Manual process", content.Details.Results.Problem);
+            Assert.Equal("Web application", content.Details.Results.Solution);
+            Assert.Equal("Automate", Assert.Single(content.Details.Results.Objectives));
+            Assert.Equal("Prototype", Assert.Single(content.Details.Results.Achievements));
+            var document = Assert.Single(content.Details.Documents);
+            Assert.Equal("Specification", document.Name);
+            Assert.Equal(2048L, document.SizeBytes);
+            Assert.Equal(owner.Profile!.Id, document.UploadedBy!.Id);
+            Assert.Equal("Demo", Assert.Single(content.Details.Media).Name);
+            Assert.Equal("https://example.test", Assert.Single(content.Details.Links).Url);
+            Assert.Equal(new DateOnly(2026, 12, 1), content.Details.StartDate);
+            Assert.Equal("Software engineering", content.Specialization!.Name);
+            Assert.Equal("Looking for developers", content.Recruitment!.Description);
+            Assert.Equal("Developer", Assert.Single(content.Recruitment.Positions).Name);
+            Assert.Equal(expectedStatus == ProjectStatus.Hidden ? (short)ProjectRecruitmentStatus.Closed : (short)ProjectRecruitmentStatus.Open,
+                content.Recruitment.Status);
+            Assert.Equal("Leader", Assert.Single(content.Members).Role);
+            Assert.Equal(owner.Profile.Id, content.Creator.Id);
+            Assert.Null(content.MyReview);
+            Assert.Null(content.ChatRoomId);
+            Assert.False(content.IsOwner);
+            Assert.False(content.IsMember);
+        }
+
+        await AssertProjectDetail(admin.Id, ProjectStatus.Active);
+        await AssertProjectDetail(moderator.Id, ProjectStatus.Active);
+        foreach (var account in new[] { reporter, owner, deniedModerator })
+        {
+            var forbidden = await Assert.ThrowsAsync<CommunityException>(() =>
+                service.GetContentReportAsync(account.Id, report.Id, default));
+            Assert.Equal(403, forbidden.Status);
+        }
+
         var result = await service.ReviewContentReportAsync(moderator.Id, report.Id, violation, default);
         Assert.Equal("Project", result.TargetType);
         Assert.Equal(project.Title, result.ProjectTitle);
         Assert.Null(result.PostStatus);
+        Assert.Null(result.Project);
         Assert.Equal((short)(violation ? ProjectStatus.Hidden : ProjectStatus.Active), result.ProjectStatus);
+        await AssertProjectDetail(admin.Id, violation ? ProjectStatus.Hidden : ProjectStatus.Active);
+        await AssertProjectDetail(moderator.Id, violation ? ProjectStatus.Hidden : ProjectStatus.Active);
         db.ChangeTracker.Clear();
         var updated = await db.Projects.Include(p => p.Recruitment).SingleAsync();
         Assert.Equal(violation ? ProjectStatus.Hidden : ProjectStatus.Active, updated.Status);
@@ -106,7 +173,9 @@ public sealed class CommunityNotificationTests
         var result = await service.ReviewContentReportAsync(moderator.Id, report.Id, isViolation, default);
         Assert.Equal((short)expectedReportStatus, result.Status);
         Assert.Equal((short)expectedPostStatus, result.PostStatus);
-        Assert.Equal(result.Status, (await service.GetContentReportAsync(moderator.Id, report.Id, default)).Status);
+        var detail = await service.GetContentReportAsync(moderator.Id, report.Id, default);
+        Assert.Equal(result.Status, detail.Status);
+        Assert.Null(detail.Project);
         Assert.Equal(result.Status, (await service.ReviewContentReportAsync(moderator.Id, report.Id, isViolation, default)).Status);
         var conflict = await Assert.ThrowsAsync<CommunityException>(() =>
             service.ReviewContentReportAsync(moderator.Id, report.Id, !isViolation, default));

@@ -88,12 +88,10 @@ public sealed class ProjectResponseTests
         var service = new ProjectService(db, new ConfigurationBuilder().Build());
 
         var response = await service.GetProjectsByStatusAsync(student.Id, status, 1, 10);
-        Assert.Equal(status == ProjectStatus.Hidden ? 1 : 2, response.TotalItems);
-        Assert.Equal((status == ProjectStatus.Hidden ? new[] { created.Id } : new[] { created.Id, joined.Id }).Order(),
-            response.Projects.Select(p => p.Id).Order());
+        Assert.Equal(2, response.TotalItems);
+        Assert.Equal(new[] { created.Id, joined.Id }.Order(), response.Projects.Select(p => p.Id).Order());
         Assert.Equal(1, response.Projects.Single(p => p.Id == created.Id).CurrentMemberCount);
-        if (status != ProjectStatus.Hidden)
-            Assert.Equal(2, response.Projects.Single(p => p.Id == joined.Id).CurrentMemberCount);
+        Assert.Equal(2, response.Projects.Single(p => p.Id == joined.Id).CurrentMemberCount);
     }
 
     public sealed class SqliteProjectModelCustomizer(ModelCustomizerDependencies dependencies)

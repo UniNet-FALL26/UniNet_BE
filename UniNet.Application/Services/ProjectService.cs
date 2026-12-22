@@ -2,6 +2,7 @@ using System.Data;
 using System.Diagnostics.CodeAnalysis;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using UniNet.Application.Common;
 using UniNet.Application.Interfaces;
 using UniNet.Domain;
 using UniNet.Domain.Entities;
@@ -255,7 +256,8 @@ public sealed class ProjectService(UniNetDbContext db,
             .FirstOrDefaultAsync(p => p.Id == projectId, cancellationToken: ct);
 
         Require(project != null, "PROJECT_NOT_FOUND", "Project not found.", 404);
-        if (project.Status == ProjectStatus.Hidden && project.Creator.AccountId != userId)
+        if (project.Status == ProjectStatus.Hidden &&
+            !await ProjectMembership.CanReadHiddenAsync(db, projectId, userId, ct))
             throw NotFound();
 
         if (userId.HasValue && await db.Accounts.AnyAsync(a => a.Id == userId && a.Role == AccountRole.Partner, ct))
@@ -415,7 +417,7 @@ public sealed class ProjectService(UniNetDbContext db,
             .Include(p => p.Creator)
             .Include(p => p.Members)
 
-            .Where(p => p.CreatorId == userProfile.Id || (p.Status != ProjectStatus.Hidden && p.Members.Any(m => m.UserId == userProfile.Id && m.Status == ProjectMemberStatus.Active)))
+            .Where(p => p.CreatorId == userProfile.Id || p.Members.Any(m => m.UserId == userProfile.Id && m.Status == ProjectMemberStatus.Active && m.LeftAt == null))
             .OrderByDescending(p => p.CreatedAt);
 
         var total = await query.CountAsync(cancellationToken: ct);
@@ -436,7 +438,7 @@ public sealed class ProjectService(UniNetDbContext db,
         pageSize = Math.Clamp(pageSize, 1, 100);
         var query = db.Projects.AsNoTracking()
             .Where(p => p.Status == status && (p.Creator.AccountId == userId ||
-                (p.Status != ProjectStatus.Hidden && p.Members.Any(m => m.User.AccountId == userId && m.Status == ProjectMemberStatus.Active))));
+                p.Members.Any(m => m.User.AccountId == userId && m.Status == ProjectMemberStatus.Active && m.LeftAt == null)));
         var total = await query.CountAsync(ct);
         Require(total > 0, "PROJECT_NOT_FOUND", "Project not found.", 404);
         var projects = await query.Include(p => p.Creator)
