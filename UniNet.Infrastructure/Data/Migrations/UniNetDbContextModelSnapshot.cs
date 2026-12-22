@@ -4769,6 +4769,9 @@ namespace UniNet.Infrastructure.Data.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)");
 
+                    b.Property<short?>("AppliedCommissionRate")
+                        .HasColumnType("smallint");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -4851,6 +4854,8 @@ namespace UniNet.Infrastructure.Data.Migrations
                     b.ToTable("Transactions", null, t =>
                         {
                             t.HasCheckConstraint("CK_Transactions_Amount", "\"Amount\" >= 0");
+
+                            t.HasCheckConstraint("CK_Transactions_AppliedCommissionRate", "\"AppliedCommissionRate\" BETWEEN 0 AND 100");
 
                             t.HasCheckConstraint("CK_Transactions_Status", "\"Status\" BETWEEN 0 AND 2");
                         });

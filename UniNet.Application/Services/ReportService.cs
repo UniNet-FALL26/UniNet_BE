@@ -188,6 +188,8 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
         if (payments.Count == 0) return;
 
         var payment = payments[0];
+        Require(payment.VerificationAssessorAmount.HasValue || payment.AppliedCommissionRate.HasValue,
+            "VERIFICATION_COMMISSION_SNAPSHOT_MISSING", "The historical payment has no commission snapshot. Contact finance for reconciliation.", 409);
         await VerificationCommission.CaptureAsync(db, payment, ct);
         var amount = payment.VerificationAssessorAmount!.Value;
         if (amount <= 0) return;

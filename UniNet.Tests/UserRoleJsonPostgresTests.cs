@@ -78,12 +78,13 @@ public sealed class UserRoleJsonPostgresTests
         Assert.Equal(rows[1].AccountId, Assert.Single(search.Items).Id);
         var profiles = new ProfileService(db);
         await profiles.Student(fresh.Id, new("Sinh viên mới", null, null, "Tiểu sử", "Trường mới", "Ngành mới", "SE999"), default);
+        // This historical schema predates the specialization catalog; selection is covered by current-schema tests.
         var saved = await profiles.Assessor(expert.Id, new("Chuyên gia mới", "expert", null, null, "Tiểu sử chuyên gia", "expert@example.test", "0907654321", "Hà Nội",
-            new("Kỹ sư", "Công ty ABC", 8, ["Backend", "Kiến trúc phần mềm"], "Thạc sĩ", "Đại học Quốc gia", "https://linkedin.com/in/expert", "https://github.com/expert", "https://expert.example.test")), default);
+            new("Kỹ sư", "Công ty ABC", 8, null, "Thạc sĩ", "Đại học Quốc gia", "https://linkedin.com/in/expert", "https://github.com/expert", "https://expert.example.test")), default);
         Assert.Equal(8, saved.Profile!.AssessorJson!.YearsOfExperience);
         db.ChangeTracker.Clear();
         var persisted = await db.UserProfiles.AsNoTracking().SingleAsync(p => p.Id == expert.Profile!.Id);
-        Assert.Equal(new[] { "Backend", "Kiến trúc phần mềm" }, persisted.AssessorJson!.Expertise);
+        Assert.Empty(persisted.AssessorJson!.Expertise);
         Assert.Equal("https://github.com/expert", persisted.AssessorJson.GitHubUrl);
         var newStudent = await db.UserProfiles.AsNoTracking().SingleAsync(p => p.Id == fresh.Profile!.Id);
         Assert.Equal("Trường mới", newStudent.UniversityName); Assert.Equal("SE999", newStudent.StudentCode);

@@ -40,7 +40,10 @@ internal static class VerificationCommission
 
     internal static async Task CaptureAsync(UniNetDbContext db, Transaction payment, CancellationToken ct)
     {
-        payment.VerificationAssessorAmount ??= decimal.Round(
-            payment.Amount * await GetRateAsync(db, ct) / 100, 0, MidpointRounding.AwayFromZero);
+        // A historical amount is authoritative; the original rate cannot be reconstructed reliably.
+        if (payment.VerificationAssessorAmount.HasValue) return;
+        payment.AppliedCommissionRate ??= (short)await GetRateAsync(db, ct);
+        payment.VerificationAssessorAmount = decimal.Round(
+            payment.Amount * payment.AppliedCommissionRate.Value / 100, 0, MidpointRounding.AwayFromZero);
     }
 }

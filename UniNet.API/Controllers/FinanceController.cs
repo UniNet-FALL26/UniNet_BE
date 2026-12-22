@@ -31,7 +31,7 @@ public sealed class WalletController(FinanceService finance) : ControllerBase
     [HttpGet] public async Task<object> Get(CancellationToken ct)
     {
         var result = await finance.HistoryAsync(Actor, ct);
-        return new { result.Balance, RequestKey = Guid.NewGuid(), Entries = result.Entries.Select(WalletEntryResponse.From), Withdrawals = result.Withdrawals.Select(OwnerWithdrawalResponse.From) };
+        return new { result.Balance, RequestKey = Guid.NewGuid(), Entries = result.Entries.Select(WalletEntryResponse.From), Withdrawals = result.Withdrawals.Select(OwnerWithdrawalResponse.From), result.PendingIncomes };
     }
     [HttpPost("withdrawals")] public async Task<OwnerWithdrawalResponse> CreateWithdrawal(WithdrawalRequest request, CancellationToken ct) => OwnerWithdrawalResponse.From(await finance.RequestAsync(Actor, request, ct));
     [HttpPost("withdrawals/{id:guid}/cancel")] public async Task<OwnerWithdrawalResponse> Cancel(Guid id, CancellationToken ct) => OwnerWithdrawalResponse.From(await finance.CancelAsync(Actor, id, ct));
@@ -74,7 +74,7 @@ public sealed class FinanceController(FinanceService finance, UniNet.Infrastruct
     {
         await NotificationPermissionPolicy.RequireAsync(db, Actor, NotificationPermissionPolicy.FinanceExport, ct);
         var r = await finance.SummaryAsync(Actor, ct);
-        var csv = "Metric,VND\r\n" + string.Join("\r\n", new[] { ("PaymentsReceived", r.PaymentsReceived), ("RefundsPaid", r.RefundsPaid), ("WithdrawalsPaid", r.WithdrawalsPaid), ("WalletIncome", r.WalletIncome), ("PendingWithdrawals", r.PendingWithdrawals), ("VerificationPlatformRevenue", r.VerificationPlatformRevenue) }.Select(x => x.Item1 + "," + x.Item2.ToString(CultureInfo.InvariantCulture)));
+        var csv = "Metric,VND\r\n" + string.Join("\r\n", new[] { ("PaymentsReceived", r.PaymentsReceived), ("RefundsPaid", r.RefundsPaid), ("WithdrawalsPaid", r.WithdrawalsPaid), ("WalletIncome", r.WalletIncome), ("PendingWithdrawals", r.PendingWithdrawals), ("VerificationPlatformRevenue", r.VerificationPlatformRevenue), ("VerificationHeldAmount", r.VerificationHeldAmount), ("VerificationAssessorIncome", r.VerificationAssessorIncome) }.Select(x => x.Item1 + "," + x.Item2.ToString(CultureInfo.InvariantCulture)));
         return File(Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", "finance-summary.csv");
     }
 }
