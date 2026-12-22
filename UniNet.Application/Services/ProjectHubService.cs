@@ -28,14 +28,14 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
 
     private static void Own(Project p, UserProfile actor) => Require(p.CreatorId == actor.Id,
         "FORBIDDEN", "Chỉ chủ dự án được thực hiện thao tác này.", 403);
-    private static bool ActiveMember(Project p, Guid userId) => p.Members.Any(m => m.UserId == userId && m.Status == ProjectMemberStatus.Active);
+    private static bool ActiveMember(Project p, Guid userId) => p.Members.Any(m => m.UserId == userId && m.Status == ProjectMemberStatus.Active && m.LeftAt == null);
     internal static bool AllowsFriendInvitations(Project p) => p.Status is ProjectStatus.Pending or ProjectStatus.Active or ProjectStatus.Completed;
 
     public async Task<HubPage> MineAsync(Guid accountId, int page, int pageSize, string? q, CancellationToken ct)
     {
         var actor = await Actor(accountId, ct);
-        return await Page(Projects().AsNoTracking().Where(p => p.CreatorId == actor.Id || (p.Status != ProjectStatus.Hidden && p.Members.Any(m =>
-            m.UserId == actor.Id && m.Status == ProjectMemberStatus.Active))), actor.Id, page, pageSize, q, ct);
+        return await Page(Projects().AsNoTracking().Where(p => p.CreatorId == actor.Id || p.Members.Any(m =>
+            m.UserId == actor.Id && m.Status == ProjectMemberStatus.Active && m.LeftAt == null)), actor.Id, page, pageSize, q, ct);
     }
 
     public async Task<HubPage> DiscoverAsync(Guid accountId, int page, int pageSize, string? q, CancellationToken ct)
@@ -77,9 +77,22 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
             var result = await Response(p, actor.Id, ct);
             return result with { ChatRoomId = null, MyReview = null, IsMember = false, IsOwner = false };
         }
-        if (p.Status == ProjectStatus.Hidden && p.CreatorId != actor.Id)
+        if (p.Status == ProjectStatus.Hidden && p.CreatorId != actor.Id && !ActiveMember(p, actor.Id))
             throw new ProjectException("PROJECT_NOT_FOUND", "Project not found.", 404);
         return await Response(p, actor.Id, ct);
+    }
+
+    // Internal read model for CommunityService after its community.review permission check.
+    // Unlike the student/partner endpoint, this can read hidden projects.
+    internal async Task<HubProject?> GetReportedProjectAsync(Guid id, CancellationToken ct)
+    {
+        var project = await Projects().Include(p => p.Recruitment).AsNoTracking()
+            .SingleOrDefaultAsync(p => p.Id == id, ct);
+        if (project == null) return null;
+
+        // A moderator needs the project content, not access to private chat or personal reviews.
+        var content = Map(project, Guid.Empty, null) with { ChatRoomId = null, IsOwner = false, IsMember = false };
+        return (await WithVerification(await WithUploadMetadata(db, [content], ct), ct))[0];
     }
 
     public async Task<PartnerVerifiedProjectResponse> GetVerifiedVersionAsync(Guid id, Guid accountId, CancellationToken ct)

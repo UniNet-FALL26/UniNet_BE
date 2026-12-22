@@ -15,7 +15,9 @@ public sealed class ProjectMemberController(IProjectMemberService members) : Con
 
     [AllowAnonymous, HttpGet("{projectId:guid}/members")]
     public Task<ProjectMembersListResponse> GetProjectMembers(Guid projectId, CancellationToken ct)
-        => members.GetProjectMembersAsync(projectId, ct);
+        => members.GetProjectMembersAsync(projectId, ct,
+            User.Identity?.IsAuthenticated == true && Guid.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var id)
+                ? id : null);
 
     [Authorize(Roles = "Student"), HttpGet("{projectId:guid}/recommended-members")]
     public Task<List<RecommendedProjectMemberResponse>> GetRecommendedMembers(Guid projectId, CancellationToken ct)
