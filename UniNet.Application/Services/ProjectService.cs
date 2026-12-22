@@ -255,8 +255,7 @@ public sealed class ProjectService(UniNetDbContext db,
             .FirstOrDefaultAsync(p => p.Id == projectId, cancellationToken: ct);
 
         Require(project != null, "PROJECT_NOT_FOUND", "Project not found.", 404);
-        if (project.Status == ProjectStatus.Rejected && project.Creator.AccountId != userId &&
-            !project.Members.Any(m => m.Status == ProjectMemberStatus.Active && m.User.AccountId == userId))
+        if (project.Status == ProjectStatus.Hidden && project.Creator.AccountId != userId)
             throw NotFound();
 
         if (userId.HasValue && await db.Accounts.AnyAsync(a => a.Id == userId && a.Role == AccountRole.Partner, ct))
@@ -299,9 +298,9 @@ public sealed class ProjectService(UniNetDbContext db,
         Require(project.CreatorId == userProfile.Id, "UNAUTHORIZED", "Only the project creator can update it.", 403);
 
         await VerificationProjectVersions.PrepareEditAsync(db, projectId, ct);
-        Require(project.Status is ProjectStatus.Pending or ProjectStatus.Rejected or ProjectStatus.Completed ||
+        Require(project.Status is ProjectStatus.Pending or ProjectStatus.Completed ||
                 (project.Status == ProjectStatus.Active && project.RecruitmentStatus == RecruitmentStatus.Open),
-            "INVALID_PROJECT_STATE", "Only completed, pending, rejected, or actively recruiting projects can be updated.", 400);
+            "INVALID_PROJECT_STATE", "Only completed, pending, or actively recruiting projects can be updated.", 400);
 
         if (request.SpecializationId.HasValue && request.SpecializationId != project.SpecializationId)
         {
@@ -363,6 +362,12 @@ public sealed class ProjectService(UniNetDbContext db,
         Require(userProfile != null, "PROFILE_NOT_FOUND", "User profile not found.", 404);
         Require(project.CreatorId == userProfile.Id, "UNAUTHORIZED", "Only the project creator can delete it.", 403);
 
+        if (project.Status == ProjectStatus.Hidden)
+        {
+            await new ProjectHubService(db).DeleteAsync(projectId, userId, ct);
+            return;
+        }
+
         // Check deletion conditions:
         // 1. Project must be Pending OR
         // 2. Project is Expired (recruitment deadline passed) AND has no members
@@ -410,7 +415,7 @@ public sealed class ProjectService(UniNetDbContext db,
             .Include(p => p.Creator)
             .Include(p => p.Members)
 
-            .Where(p => p.CreatorId == userProfile.Id || p.Members.Any(m => m.UserId == userProfile.Id && m.Status == ProjectMemberStatus.Active))
+            .Where(p => p.CreatorId == userProfile.Id || (p.Status != ProjectStatus.Hidden && p.Members.Any(m => m.UserId == userProfile.Id && m.Status == ProjectMemberStatus.Active)))
             .OrderByDescending(p => p.CreatedAt);
 
         var total = await query.CountAsync(cancellationToken: ct);
@@ -431,7 +436,7 @@ public sealed class ProjectService(UniNetDbContext db,
         pageSize = Math.Clamp(pageSize, 1, 100);
         var query = db.Projects.AsNoTracking()
             .Where(p => p.Status == status && (p.Creator.AccountId == userId ||
-                p.Members.Any(m => m.User.AccountId == userId && m.Status == ProjectMemberStatus.Active)));
+                (p.Status != ProjectStatus.Hidden && p.Members.Any(m => m.User.AccountId == userId && m.Status == ProjectMemberStatus.Active))));
         var total = await query.CountAsync(ct);
         Require(total > 0, "PROJECT_NOT_FOUND", "Project not found.", 404);
         var projects = await query.Include(p => p.Creator)

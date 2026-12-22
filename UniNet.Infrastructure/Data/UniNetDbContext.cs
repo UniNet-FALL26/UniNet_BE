@@ -1154,7 +1154,16 @@ public sealed partial class UniNetDbContext(DbContextOptions<UniNetDbContext> op
             entity.ToTable("ContentReports");
             entity.HasKey(e => e.Id);
 
-            entity.ToTable(t => t.HasCheckConstraint("CK_ContentReports_Status", "\"Status\" BETWEEN 0 AND 2"));
+            entity.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_ContentReports_Status", "\"Status\" BETWEEN 0 AND 2");
+                t.HasCheckConstraint("CK_ContentReports_Target", "(\"PostId\" IS NULL) <> (\"ProjectId\" IS NULL)");
+            });
+
+            entity.HasOne(e => e.Project)
+                  .WithMany()
+                  .HasForeignKey(e => e.ProjectId)
+                  .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasOne(e => e.Post)
                   .WithMany()

@@ -14,7 +14,7 @@ public sealed class ProjectMembershipTests
 {
     [Theory]
     [InlineData(ProjectStatus.Completed, true)]
-    [InlineData(ProjectStatus.Rejected, false)]
+    [InlineData(ProjectStatus.Hidden, false)]
     public async Task LegacyProjectInvitationUsesStatusOnly(ProjectStatus status, bool allowed)
     {
         await using var f = await Fixture.CreateAsync();

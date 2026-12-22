@@ -26,6 +26,8 @@ internal static class VerificationProjectVersions
 
     public static async Task PrepareEditAsync(UniNetDbContext db, Guid projectId, CancellationToken ct)
     {
+        if (await db.Projects.AnyAsync(p => p.Id == projectId && p.Status == ProjectStatus.Hidden, ct))
+            throw new ProjectException("PROJECT_HIDDEN", "Hidden projects cannot be modified.", 409);
         var verifications = await db.ProjectVerifications.Where(v => v.ProjectId == projectId &&
             (v.Status == ProjectVerificationStatus.Pending || v.ProjectSnapshotJson == null)).ToListAsync(ct);
         if (verifications.Any(v => v.Status == ProjectVerificationStatus.Pending))
