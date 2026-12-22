@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -21,8 +21,9 @@ public interface ICommunityService
     Task<CommentResponse> CreateCommentAsync(Guid postId, Guid currentUserId, CreateCommentRequest request);
     Task<CommentResponse> CreateReplyAsync(Guid parentCommentId, Guid currentUserId, CreateReplyRequest request);
 
+    Task ReportProjectAsync(Guid projectId, Guid accountId, CreateReportRequest request, CancellationToken ct);
     Task ReportPostAsync(Guid postId, Guid currentUserId, CreateReportRequest request);
-    Task<List<ContentReportResponse>> GetContentReportsAsync(Guid accountId, short? status, int page, int pageSize, CancellationToken ct);
+    Task<List<ContentReportResponse>> GetContentReportsAsync(Guid accountId, short? status, int page, int pageSize, CancellationToken ct, string? targetType = null);
     Task<ContentReportResponse> GetContentReportAsync(Guid accountId, Guid reportId, CancellationToken ct);
     Task<ContentReportResponse> ReviewContentReportAsync(Guid accountId, Guid reportId, bool isViolation, CancellationToken ct);
     Task UpdatePostAsync(Guid postId, Guid currentUserId, UpdatePostRequest request, CancellationToken ct = default);

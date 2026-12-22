@@ -62,7 +62,7 @@ public sealed partial class ProjectVerificationTests
         await f.Db.SaveChangesAsync();
         var forbidden = await Assert.ThrowsAsync<ProjectException>(() => service.UpdateStatusAsync(f.Other.Id, new(f.Project.Id, ProjectStatus.Completed), default));
         Assert.Equal(403, forbidden.Status);
-        foreach (var target in new[] { ProjectStatus.Active, ProjectStatus.Pending, ProjectStatus.Rejected, (ProjectStatus)100 })
+        foreach (var target in new[] { ProjectStatus.Active, ProjectStatus.Pending, ProjectStatus.Hidden, (ProjectStatus)100 })
             await Assert.ThrowsAsync<ProjectException>(() => service.UpdateStatusAsync(f.Owner.Id, new(f.Project.Id, target), default));
         var result = await service.UpdateStatusAsync(f.Owner.Id, new(f.Project.Id, ProjectStatus.Completed), default);
         Assert.Equal(ProjectStatus.Completed, result.Status);

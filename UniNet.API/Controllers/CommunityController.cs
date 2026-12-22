@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 using System.Threading.Tasks;
@@ -166,9 +166,9 @@ public class CommunityController : ControllerBase
     [HttpGet("reports")]
     [Authorize(Roles = "Admin,Moderator")]
     public async Task<IActionResult> GetContentReports(CancellationToken ct, [FromQuery] short? status = null,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
+        [FromQuery] int page = 1, [FromQuery] int pageSize = 10, [FromQuery] string? targetType = null)
     {
-        try { return Ok(await _communityService.GetContentReportsAsync(GetCurrentUserId(), status, page, pageSize, ct)); }
+        try { return Ok(await _communityService.GetContentReportsAsync(GetCurrentUserId(), status, page, pageSize, ct, targetType)); }
         catch (CommunityException ex) { return StatusCode(ex.Status, new { code = ex.Code, message = ex.Message }); }
     }
 

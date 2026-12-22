@@ -32,7 +32,7 @@ public sealed class NotificationTargets(UniNetDbContext db, NotificationService 
                 break;
             case "ContentReport":
                 if (await NotificationPermissionPolicy.HasAsync(db, accountId, NotificationPermissionPolicy.CommunityReview, ct) &&
-                    await db.ContentReports.AnyAsync(r => r.Id == id && db.CommunityPosts.Any(p => p.Id == r.PostId), ct))
+                    await db.ContentReports.AnyAsync(r => r.Id == id && (db.CommunityPosts.Any(p => p.Id == r.PostId) || db.Projects.Any(p => p.Id == r.ProjectId)), ct))
                     url = account.Role == AccountRole.Admin ? "/admin/community-posts" : "/moderator/community-posts";
                 break;
             case "UserVerification": case "PartnerVerification":

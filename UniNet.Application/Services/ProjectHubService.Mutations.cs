@@ -147,6 +147,7 @@ public sealed partial class ProjectHubService
     public async Task<HubProject> ReviewAsync(Guid id, Guid accountId, SaveHubReviewRequest request, CancellationToken ct)
     {
         var actor = await Actor(accountId, ct); var p = await Project(id, ct);
+        Require(p.Status != ProjectStatus.Hidden, "PROJECT_HIDDEN", "Hidden projects cannot be modified.", 409);
         Require(p.CreatorId == actor.Id || ActiveMember(p, actor.Id), "FORBIDDEN", "Bạn không phải thành viên dự án.", 403);
         var review = await db.ProjectPersonalReviews.SingleOrDefaultAsync(r => r.ProjectId == p.Id && r.UserId == actor.Id, ct);
         if (review == null)

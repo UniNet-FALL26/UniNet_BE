@@ -2,13 +2,14 @@ using System.IdentityModel.Tokens.Jwt;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using UniNet.Application;
+using UniNet.Application.Common;
 using UniNet.Application.DTOs.Projects;
 using UniNet.Application.Services;
 
 namespace UniNet.API.Controllers;
 
 [ApiController, Authorize, Route("api/project-hub")]
-public sealed class ProjectHubController(ProjectHubService projects) : ControllerBase
+public sealed class ProjectHubController(ProjectHubService projects, ICommunityService community) : ControllerBase
 {
     private Guid AccountId => Guid.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var id) && id != Guid.Empty
         ? id : throw new ProjectException("UNAUTHORIZED", "Phiên đăng nhập không hợp lệ.", 401);
@@ -27,6 +28,16 @@ public sealed class ProjectHubController(ProjectHubService projects) : Controlle
     [HttpGet("{id:guid}/verified-version"), Authorize(Roles = "Partner")]
     public Task<PartnerVerifiedProjectResponse> GetVerifiedVersion(Guid id, CancellationToken ct)
         => projects.GetVerifiedVersionAsync(id, AccountId, ct);
+    [HttpPost("{id:guid}/report"), Authorize(Roles = "Student")]
+    public async Task<IActionResult> Report(Guid id, UniNet.Application.DTOs.Community.CreateReportRequest request, CancellationToken ct)
+    {
+        try
+        {
+            await community.ReportProjectAsync(id, AccountId, request, ct);
+            return Ok(new { message = "Report submitted successfully." });
+        }
+        catch (CommunityException ex) { return StatusCode(ex.Status, new { code = ex.Code, message = ex.Message }); }
+    }
     [HttpPost, Authorize(Roles = "Student")]
     public async Task<ActionResult<HubProject>> Create(CreateHubProjectRequest request, CancellationToken ct)
     {

@@ -671,6 +671,50 @@ public sealed class ProjectHubTests
         Assert.Equal(latest, Assert.Single((await f.Service.MineAsync(f.Owner.Id, 1, 10, null, default)).Items).Verification);
     }
 
+    [Fact]
+    public async Task PartnerCanReadLegacyVerifiedReportWithoutProjectSnapshot()
+    {
+        await using var f = await Fixture.Create();
+        var project = await f.Internal();
+        f.Other.Role = AccountRole.Partner;
+        f.Third.Role = AccountRole.Assessor;
+        await f.Db.SaveChangesAsync();
+        var missing = await Assert.ThrowsAsync<ProjectException>(() => f.Service.GetVerifiedVersionAsync(project.Id, f.Other.Id, default));
+        Assert.Equal("VERIFIED_VERSION_NOT_AVAILABLE", missing.Code);
+        var now = DateTimeOffset.UtcNow;
+        var package = new Package { Code = "VERIFY", Name = "Verification", Type = PackageType.Verification,
+            Role = TargetRole.Student, IsActive = true, Price = 15000 };
+        var verification = new ProjectVerification { Id = Guid.NewGuid(), ProjectId = project.Id, RequestByUserId = f.Owner.Profile!.Id,
+            Package = package, Status = ProjectVerificationStatus.Verified, SubmittedAt = now.AddDays(-1),
+            FinalizedAt = now, FinalizedByUserId = f.Third.Profile!.Id };
+        var assessment = ProjectAssessmentPolicy.Evaluate(ProjectAssessmentPolicy.Current, AssessmentTestData.Complete(80));
+        var assignment = new VerificationAssignment { ProjectVerification = verification,
+            AssignedToUserId = f.Third.Profile.Id, Status = VerificationAssignmentStatus.Completed,
+            AssignedAt = now.AddHours(-2), CompletedAt = now };
+        var report = new VerificationReport { VerificationAssignment = assignment, ProjectVerificationId = verification.Id,
+            Findings = "Reviewed", Recommendations = "Improve documentation", Outcome = ProjectVerificationStatus.Verified,
+            AssessmentJson = System.Text.Json.JsonSerializer.Serialize(assessment), SubmittetAt = now };
+        f.Db.AddRange(verification, assignment, report);
+        await f.Db.SaveChangesAsync();
+
+        var hub = await f.Service.GetAsync(project.Id, f.Other.Id, default);
+        Assert.Equal("Verified", hub.Verification!.Status);
+        Assert.Equal(80m, hub.Verification.TotalScore);
+        var version = await f.Service.GetVerifiedVersionAsync(project.Id, f.Other.Id, default);
+        Assert.Equal(project.Id, version.ProjectId);
+        Assert.Equal(verification.Id, version.VerificationId);
+        Assert.Null(version.Project);
+        Assert.Null(version.CapturedAt);
+        Assert.Equal(ProjectVerificationStatus.Verified, version.Result!.Status);
+        Assert.Equal(80m, Assert.Single(version.Result.Reports).Assessment!.TotalScore);
+
+        var entity = await f.Db.Projects.SingleAsync(p => p.Id == project.Id);
+        entity.Visibility = ProjectVisibility.Private;
+        await f.Db.SaveChangesAsync();
+        var denied = await Assert.ThrowsAsync<ProjectException>(() => f.Service.GetVerifiedVersionAsync(project.Id, f.Other.Id, default));
+        Assert.Equal("PROJECT_NOT_FOUND", denied.Code);
+    }
+
     private sealed class Fixture(SqliteConnection connection, UniNetDbContext db, Account owner, Account other, Account third) : IAsyncDisposable
     {
         public UniNetDbContext Db => db;

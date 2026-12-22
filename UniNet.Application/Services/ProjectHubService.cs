@@ -34,14 +34,14 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
     public async Task<HubPage> MineAsync(Guid accountId, int page, int pageSize, string? q, CancellationToken ct)
     {
         var actor = await Actor(accountId, ct);
-        return await Page(Projects().AsNoTracking().Where(p => p.CreatorId == actor.Id || p.Members.Any(m =>
-            m.UserId == actor.Id && m.Status == ProjectMemberStatus.Active)), actor.Id, page, pageSize, q, ct);
+        return await Page(Projects().AsNoTracking().Where(p => p.CreatorId == actor.Id || (p.Status != ProjectStatus.Hidden && p.Members.Any(m =>
+            m.UserId == actor.Id && m.Status == ProjectMemberStatus.Active))), actor.Id, page, pageSize, q, ct);
     }
 
     public async Task<HubPage> DiscoverAsync(Guid accountId, int page, int pageSize, string? q, CancellationToken ct)
     {
         var actor = await Actor(accountId, ct); var now = DateTimeOffset.UtcNow;
-        var query = Projects().AsNoTracking().Where(p => (p.Status == ProjectStatus.Active || p.Status == ProjectStatus.Pending) && p.Recruitment != null &&
+        var query = Projects().AsNoTracking().Where(p => (p.Status == ProjectStatus.Active || p.Status == ProjectStatus.Pending) && p.Visibility == ProjectVisibility.Public && p.Recruitment != null &&
             p.Recruitment.Status == ProjectRecruitmentStatus.Open && (p.Recruitment.Deadline == null || p.Recruitment.Deadline > now));
         return await Page(query, actor.Id, page, pageSize, q, ct);
     }
@@ -77,7 +77,7 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
             var result = await Response(p, actor.Id, ct);
             return result with { ChatRoomId = null, MyReview = null, IsMember = false, IsOwner = false };
         }
-        if (p.Status == ProjectStatus.Rejected && p.CreatorId != actor.Id && !ActiveMember(p, actor.Id))
+        if (p.Status == ProjectStatus.Hidden && p.CreatorId != actor.Id)
             throw new ProjectException("PROJECT_NOT_FOUND", "Project not found.", 404);
         return await Response(p, actor.Id, ct);
     }
@@ -90,10 +90,13 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
             .Include(v => v.Assignments).ThenInclude(a => a.Report)
             .Where(v => v.ProjectId == id && v.Status == ProjectVerificationStatus.Verified && v.FinalizedAt != null)
             .OrderByDescending(v => v.FinalizedAt).ThenByDescending(v => v.Id).FirstOrDefaultAsync(ct);
-        if (verification == null || VerificationProjectVersions.Read(verification) is not { } snapshot)
-            throw new ProjectException("VERIFIED_VERSION_NOT_AVAILABLE", "No verified project snapshot is available.", 404);
-        return new(verification.Id, verification.ProjectSnapshotCapturedAt, snapshot,
-            ProjectVerificationMapping.ToFinalResponse(verification));
+        if (verification == null)
+            throw new ProjectException("VERIFIED_VERSION_NOT_AVAILABLE", "No finalized verified project result is available.", 404);
+        // Legacy assessments can have an official report without a captured project version.
+        // Preserve the report and its project identity, but do not present live content as verified evidence.
+        var snapshot = VerificationProjectVersions.Read(verification);
+        return new(verification.Id, snapshot == null ? null : verification.ProjectSnapshotCapturedAt, snapshot,
+            ProjectVerificationMapping.ToFinalResponse(verification), verification.ProjectId);
     }
 
     public async Task<HubItems<HubPerson>> PeopleAsync(Guid accountId, string? q, CancellationToken ct)
@@ -148,7 +151,7 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
             StartDateIsCreationDate = d?.StartDateIsCreationDate ?? false, CompletedAt = d?.CompletedAt ?? p.CompletedAt };
         var r = p.Recruitment;
         return new(p.Id, p.Title, p.LogoUrl, p.Description, Technologies(p.Technologies), (short)p.Status,
-            (short)ProjectVisibility.Public, p.CreatorId == actor, ActiveMember(p, actor),
+            (short)p.Visibility, p.CreatorId == actor, ActiveMember(p, actor),
             new(p.Creator.Id, p.Creator.FullName, p.Creator.AvatarUrl), details,
             r == null ? null : new(r.Id, r.Description, Positions(r.Positions), r.Deadline, (short)r.Status, r.PublishedAt),
             p.Members.OrderBy(m => m.JoinedAt).ThenBy(m => m.Id).Select(m => new HubMember(m.Id, m.UserId,

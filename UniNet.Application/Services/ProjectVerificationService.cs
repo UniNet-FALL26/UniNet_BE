@@ -18,7 +18,10 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
         CreateProjectVerificationRequest request, CancellationToken ct = default) => MutateAsync(async () =>
     {
         var leader = await GetActiveProfileAsync(accountId, ct);
+        if (db.Database.IsNpgsql())
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Projects\" WHERE \"Id\" = {projectId} FOR UPDATE", ct);
         var project = await GetOwnedProjectAsync(projectId, leader.Id, ct);
+        Require(project.Status != ProjectStatus.Hidden, "PROJECT_HIDDEN", "Hidden projects cannot request verification.", 409);
         Require(project.Status == ProjectStatus.Completed, "PROJECT_NOT_COMPLETED",
             "Only completed projects can request verification.", 409);
         Require(!await db.ProjectVerifications.AnyAsync(v => v.ProjectId == projectId &&

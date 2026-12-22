@@ -27,6 +27,7 @@ public sealed partial class ProjectHubService
             await db.Database.ExecuteSqlInterpolatedAsync($"SELECT 1 FROM \"Projects\" WHERE \"Id\" = {id} FOR UPDATE", ct);
         var p = await Project(id, ct);
         await db.Entry(p).ReloadAsync(ct);
+        Require(p.Status != ProjectStatus.Hidden, "PROJECT_HIDDEN", "Hidden projects cannot be modified.", 409);
         if (p.Recruitment != null) await db.Entry(p.Recruitment).ReloadAsync(ct);
         return p;
     }

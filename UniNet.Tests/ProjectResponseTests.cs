@@ -47,7 +47,7 @@ public sealed class ProjectResponseTests
     [InlineData(ProjectStatus.Pending)]
     [InlineData(ProjectStatus.Active)]
     [InlineData(ProjectStatus.Completed)]
-    [InlineData(ProjectStatus.Rejected)]
+    [InlineData(ProjectStatus.Hidden)]
     public async Task StatusQueryIncludesCreatedAndActiveMembershipProjects(ProjectStatus status)
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
@@ -88,10 +88,12 @@ public sealed class ProjectResponseTests
         var service = new ProjectService(db, new ConfigurationBuilder().Build());
 
         var response = await service.GetProjectsByStatusAsync(student.Id, status, 1, 10);
-        Assert.Equal(2, response.TotalItems);
-        Assert.Equal(new[] { created.Id, joined.Id }.Order(), response.Projects.Select(p => p.Id).Order());
+        Assert.Equal(status == ProjectStatus.Hidden ? 1 : 2, response.TotalItems);
+        Assert.Equal((status == ProjectStatus.Hidden ? new[] { created.Id } : new[] { created.Id, joined.Id }).Order(),
+            response.Projects.Select(p => p.Id).Order());
         Assert.Equal(1, response.Projects.Single(p => p.Id == created.Id).CurrentMemberCount);
-        Assert.Equal(2, response.Projects.Single(p => p.Id == joined.Id).CurrentMemberCount);
+        if (status != ProjectStatus.Hidden)
+            Assert.Equal(2, response.Projects.Single(p => p.Id == joined.Id).CurrentMemberCount);
     }
 
     public sealed class SqliteProjectModelCustomizer(ModelCustomizerDependencies dependencies)
