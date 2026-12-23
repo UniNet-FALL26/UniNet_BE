@@ -10,10 +10,12 @@ using UniNet.Infrastructure.Data;
 
 namespace UniNet.Application.Services;
 
-public sealed class AssignmentService(UniNetDbContext db) : IAssignmentService
+public sealed partial class AssignmentService(UniNetDbContext db) : IAssignmentService
 {
+    private UniNetDbContext StatisticsDb => db;
     // Preserve existing callers while assignment eligibility no longer needs L1 configuration.
-    public AssignmentService(UniNetDbContext db, Microsoft.Extensions.Configuration.IConfiguration configuration) : this(db) { }
+    public AssignmentService(UniNetDbContext db, Microsoft.Extensions.Configuration.IConfiguration configuration,
+        TimeProvider? clock = null) : this(db) { statisticsClock = clock ?? TimeProvider.System; }
 
     public async Task<AssignmentDetailResponse> GetDetailAsync(Guid assignmentId, Guid accountId,
         CancellationToken ct = default)

@@ -23,6 +23,19 @@ public sealed class AssignmentController(IAssignmentService assignments) : Contr
         [FromQuery] int page = 1, [FromQuery] int pageSize = 10, CancellationToken ct = default)
         => assignments.GetMyAssignmentsAsync(AccountId, status, page, pageSize, ct);
 
+    [HttpGet("me/statistics"), Authorize(Roles = "Assessor")]
+    public Task<AssessorAssignmentStatisticsResponse> GetMyStatistics(CancellationToken ct)
+        => assignments.GetMyStatisticsAsync(AccountId, ct);
+
+    [HttpGet("statistics/{assessorId:guid}"), Authorize(Roles = "Admin")]
+    public Task<AssessorAssignmentStatisticsResponse> GetAssessorStatistics(Guid assessorId, CancellationToken ct)
+        => assignments.GetAssessorStatisticsAsync(AccountId, assessorId, ct);
+
+    [HttpGet("statistics"), Authorize(Roles = "Admin")]
+    public Task<AssessorAssignmentStatisticsPage> GetAllStatistics([FromQuery] int page = 1,
+        [FromQuery] int pageSize = 10, CancellationToken ct = default)
+        => assignments.GetAllStatisticsAsync(AccountId, page, pageSize, ct);
+
     [HttpGet("{id:guid}"), Authorize(Roles = "Admin,Assessor")]
     public Task<AssignmentDetailResponse> GetAssignment(Guid id, CancellationToken ct)
         => assignments.GetDetailAsync(id, AccountId, ct);
