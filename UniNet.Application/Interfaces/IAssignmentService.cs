@@ -4,6 +4,11 @@ namespace UniNet.Application.Interfaces;
 
 public interface IAssignmentService
 {
+    Task<AssessorAssignmentStatisticsResponse> GetMyStatisticsAsync(Guid accountId, CancellationToken ct = default);
+    Task<AssessorAssignmentStatisticsResponse> GetAssessorStatisticsAsync(Guid accountId, Guid assessorId,
+        CancellationToken ct = default);
+    Task<AssessorAssignmentStatisticsPage> GetAllStatisticsAsync(Guid accountId, int page = 1,
+        int pageSize = 10, CancellationToken ct = default);
     Task<AssignmentDetailResponse> GetDetailAsync(Guid assignmentId, Guid accountId, CancellationToken ct = default);
     Task<AssignmentsResponse> GetMyAssignmentsAsync(Guid accountId, VerificationAssignmentStatus? status = null,
         int page = 1, int pageSize = 10, CancellationToken ct = default);
