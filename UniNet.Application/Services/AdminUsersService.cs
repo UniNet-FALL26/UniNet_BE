@@ -20,7 +20,7 @@ public sealed class AdminUsersService(UniNetDbContext db)
         ValidatePage(request.Page, request.PageSize);
         if (request.Search?.Length > 255 || request.Role.HasValue && !Enum.IsDefined(request.Role.Value) || request.Status.HasValue && !Enum.IsDefined(request.Status.Value)) throw Invalid();
         var query = db.Accounts.AsNoTracking().Where(a => a.Status != AccountStatus.Deleted);
-        if (request.StaffOnly) query = query.Where(a => a.Role == AccountRole.Admin || a.Role == AccountRole.Moderator || a.Role == AccountRole.Assessor || a.Role == AccountRole.Verifier || a.Role == AccountRole.Accountant);
+        if (request.StaffOnly) query = query.Where(a => a.Role == AccountRole.Admin || a.Role == AccountRole.Moderator || a.Role == AccountRole.Verifier || a.Role == AccountRole.Accountant);
         else query = query.Where(a => a.Role == AccountRole.Student || a.Role == AccountRole.Partner);
         if (request.Role.HasValue) query = query.Where(a => a.Role == request.Role);
         if (request.Status.HasValue) query = query.Where(a => a.Status == request.Status);

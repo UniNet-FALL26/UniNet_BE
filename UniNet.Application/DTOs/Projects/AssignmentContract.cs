@@ -15,7 +15,15 @@ public record AssignmentResponse(Guid Id, Guid ProjectVerificationId, Guid Assig
     string? ReplacementReason, Guid? ReplacedById, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     DateTimeOffset? ScheduledStartAt, DateTimeOffset? ScheduledEndAt,
     DateTimeOffset? MeetingStartAt, DateTimeOffset? MeetingEndAt, DateTimeOffset? CompletedAt = null,
-    string? CancelledReason = null);
+    string? CancelledReason = null)
+{
+    // Populated for admin's paged assessor history, without loading full reports.
+    public Guid? ProjectId { get; init; }
+    public string? ProjectTitle { get; init; }
+    public Guid? ReportId { get; init; }
+    public ProjectVerificationStatus? Outcome { get; init; }
+    public decimal? TotalScore { get; init; }
+}
 public record AssignmentProjectResponse(Guid Id, string Title, string ProjectField, string Description,
     ProjectStatus Status, Guid? LeaderId, List<ProjectSkillInfo> Skills, List<ProjectMemberInfo> Members,
     ProjectLeaderInfo? Leader, Guid? OwnerUserId = null,
