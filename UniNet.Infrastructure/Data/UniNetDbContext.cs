@@ -298,8 +298,10 @@ public sealed partial class UniNetDbContext(DbContextOptions<UniNetDbContext> op
         });
         model.Entity<Project>(e =>
         {
+            e.Property(x => x.Version).HasDefaultValue(1);
             e.ToTable("Projects", t =>
             {
+                t.HasCheckConstraint("CK_Projects_Version", "\"Version\" >= 1");
                 t.HasCheckConstraint(
                     "CK_Projects_MemberTarget",
                     "\"MemberTarget\" > 0");
@@ -828,6 +830,7 @@ public sealed partial class UniNetDbContext(DbContextOptions<UniNetDbContext> op
         {
             e.ToTable("ProjectVerifications", t =>
             {
+                t.HasCheckConstraint("CK_ProjectVerifications_ProjectVersion", "\"ProjectVersion\" IS NULL OR \"ProjectVersion\" >= 1");
                 t.HasCheckConstraint("CK_ProjectVerifications_Status", "\"Status\" BETWEEN 0 AND 3");
                 t.HasCheckConstraint("CK_ProjectVerifications_BookingStatus", "\"BookingStatus\" BETWEEN 0 AND 5");
                 t.HasCheckConstraint("CK_ProjectVerifications_Reservation", "\"BookingStatus\" NOT IN (1, 2) OR (\"ReservationId\" IS NOT NULL AND \"ReservedUntil\" IS NOT NULL AND \"ScheduledStartAt\" IS NOT NULL AND \"ScheduledEndAt\" IS NOT NULL AND \"ScheduledEndAt\" > \"ScheduledStartAt\")");
@@ -861,6 +864,7 @@ public sealed partial class UniNetDbContext(DbContextOptions<UniNetDbContext> op
                 .HasForeignKey(x => x.PackageId).OnDelete(DeleteBehavior.Restrict);
 
             e.HasIndex(x => new { x.ProjectId, x.Status });
+            e.HasIndex(x => new { x.ProjectId, x.ProjectVersion, x.SubmittedAt });
             e.HasIndex(x => x.ProjectId).IsUnique().HasFilter("\"Status\" = 0")
                 .HasDatabaseName("IX_ProjectVerifications_PendingProject");
             e.HasIndex(x => new { x.RequestByUserId, x.SubmittedAt });

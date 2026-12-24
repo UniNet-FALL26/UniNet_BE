@@ -337,6 +337,7 @@ public sealed class ProjectService(UniNetDbContext db,
         }
 
 
+        await VerificationProjectVersions.AdvanceIfChangedAsync(db, project, ct);
         if (project.Status != ProjectStatus.Completed) project.Status = ProjectStatus.Active;
         project.UpdatedAt = DateTimeOffset.UtcNow;
         var memberAccountIds = await db.ProjectMembers.Where(m => m.ProjectId == projectId && m.Status == ProjectMemberStatus.Active)
@@ -592,7 +593,7 @@ public sealed class ProjectService(UniNetDbContext db,
             members,
             partnerRead ? [] : project.Invitations.Select(ProjectInvitationMapping.ToResponse).ToList(),
             partnerRead ? [] : project.JoinRequests.Where(r => r.RequestType == ProjectRequestType.Apply).Select(ProjectJoinRequestMapping.ToResponse).ToList(),
-            ProjectIdentityMapping.Leader(project), ProjectIdentityMapping.ExternalDetails(project), SpecializationMapping.ToResponse(project.Specialization)
+            ProjectIdentityMapping.Leader(project), ProjectIdentityMapping.ExternalDetails(project), SpecializationMapping.ToResponse(project.Specialization), project.Version
         );
     }
 
@@ -613,7 +614,7 @@ public sealed class ProjectService(UniNetDbContext db,
             project.CreatedAt,
             new(project.Creator.Id, project.Creator.FullName, project.Creator.Nickname, project.Creator.AvatarUrl),
             project.ProjectSkills.Select(ps => new ProjectSkillInfo(ps.SkillId, ps.Skill.Name, ps.Skill.Category?.ToString() ?? string.Empty, ps.Skill.IconUrl, null)).ToList(),
-            ProjectIdentityMapping.Leader(project), SpecializationMapping.ToResponse(project.Specialization)
+            ProjectIdentityMapping.Leader(project), SpecializationMapping.ToResponse(project.Specialization), project.Version
         );
     }
 
@@ -642,7 +643,7 @@ public sealed class ProjectService(UniNetDbContext db,
             project.RecruitmentStatus,
             project.CreatedAt,
             new(project.Creator.Id, project.Creator.FullName, project.Creator.Nickname, project.Creator.AvatarUrl),
-            skills, SpecializationMapping.ToResponse(project.Specialization)
+            skills, SpecializationMapping.ToResponse(project.Specialization), project.Version
         );
     }
 }

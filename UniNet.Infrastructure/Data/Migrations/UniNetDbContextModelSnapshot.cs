@@ -3481,6 +3481,11 @@ namespace UniNet.Infrastructure.Data.Migrations
                     b.Property<short>("Visibility")
                         .HasColumnType("smallint");
 
+                    b.Property<int>("Version")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.HasKey("Id");
 
                     b.HasIndex("CreatorId");
@@ -3501,6 +3506,7 @@ namespace UniNet.Infrastructure.Data.Migrations
 
                             t.HasCheckConstraint("CK_Projects_RecruitmentStatus", "\"RecruitmentStatus\" BETWEEN 0 AND 3");
 
+                            t.HasCheckConstraint("CK_Projects_Version", "\"Version\" >= 1");
                             t.HasCheckConstraint("CK_Projects_Status", "\"Status\" BETWEEN 0 AND 3");
 
                             t.HasCheckConstraint("CK_Projects_Visibility", "\"Visibility\" BETWEEN 0 AND 1");
@@ -4512,6 +4518,9 @@ namespace UniNet.Infrastructure.Data.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("ProjectVersion")
+                        .HasColumnType("integer");
+
                     b.HasKey("Id");
 
                     b.HasIndex("FinalizedByUserId");
@@ -4535,6 +4544,8 @@ namespace UniNet.Infrastructure.Data.Migrations
 
                     b.HasIndex("ProjectId", "Status");
 
+                    b.HasIndex("ProjectId", "ProjectVersion", "SubmittedAt");
+
                     b.HasIndex("RequestByUserId", "SubmittedAt");
 
                     b.ToTable("ProjectVerifications", null, t =>
@@ -4545,6 +4556,7 @@ namespace UniNet.Infrastructure.Data.Migrations
 
                             t.HasCheckConstraint("CK_ProjectVerifications_Reservation", "\"BookingStatus\" NOT IN (1, 2) OR (\"ReservationId\" IS NOT NULL AND \"ReservedUntil\" IS NOT NULL AND \"ScheduledStartAt\" IS NOT NULL AND \"ScheduledEndAt\" IS NOT NULL AND \"ScheduledEndAt\" > \"ScheduledStartAt\")");
 
+                            t.HasCheckConstraint("CK_ProjectVerifications_ProjectVersion", "\"ProjectVersion\" IS NULL OR \"ProjectVersion\" >= 1");
                             t.HasCheckConstraint("CK_ProjectVerifications_Status", "\"Status\" BETWEEN 0 AND 3");
                         });
                 });

@@ -91,9 +91,22 @@ public sealed partial class ProjectVerificationTests
         Assert.Equal("Draft work", (await reports.GetDraftAsync(f.Owner.Id, data.Assignment)).Draft.Findings);
 
         await reports.SubmitAsync(data.Staff.AccountId, FinalReport(data.Assignment));
+        Assert.Equal(1, (await hub.UpdateAsync(f.Project.Id, f.Owner.Id,
+            new UpdateHubProjectRequest { Title = detail.Project.Title }, default)).Version);
         var edited = await hub.UpdateAsync(f.Project.Id, f.Owner.Id, update, default);
         Assert.Equal(update.Title, edited.Title);
         Assert.Equal((short)ProjectStatus.Completed, edited.Status);
+        Assert.Equal(2, edited.Version);
+        Assert.Null(edited.Verification);
+        Assert.Equal(2, (await hub.UpdateAsync(f.Project.Id, f.Owner.Id,
+            new UpdateHubProjectRequest { Description = "A revised project description" }, default)).Version);
+        var history = await hub.VersionsAsync(f.Project.Id, f.Owner.Id, 1, 20, default);
+        Assert.Equal(new[] { 2, 1 }, history.Items.Select(v => v.Version));
+        Assert.Equal("NotVerified", history.Items[0].VerificationStatus);
+        var changes = await hub.VersionChangesAsync(f.Project.Id, 2, f.Owner.Id, default);
+        Assert.Contains(changes.Changes, c => c.Field == "title" && c.After!.GetValue<string>() == update.Title);
+        var denied = await Assert.ThrowsAsync<ProjectException>(() => hub.VersionsAsync(f.Project.Id, f.Other.Id, 1, 20, default));
+        Assert.Equal("FORBIDDEN", denied.Code);
         f.Db.ChangeTracker.Clear();
         var assignment = await new AssignmentService(f.Db).GetDetailAsync(data.Assignment, data.Staff.AccountId);
         Assert.Equal(detail.Project.Title, assignment.Project.Title);

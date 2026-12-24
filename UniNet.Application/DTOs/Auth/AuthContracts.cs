@@ -17,6 +17,8 @@ public record ResetPasswordRequest([Required, StringLength(4096)] string Token,
 public record ChangePasswordRequest([Required, StringLength(1024)] string CurrentPassword,
     [Required, StringLength(1024)] string NewPassword, [Required, StringLength(1024)] string ConfirmPassword);
 public record StudentProfileRequest(string FullName, string? AvatarUrl, string? CoverUrl, string? Bio, string? UniversityName, string? Major, string? StudentCode, string? Nickname = null);
+public record StaffProfileRequest(string FullName, string? Nickname, string? AvatarUrl, string? Bio,
+    string? ContactEmail, string? Phone, string? Address);
 public sealed record PartnerIntroductionDetails(string? ImageUrl, string? FoundedOn, string? EmployeeRange, string[]? Branches, string[]? GalleryUrls);
 public record PartnerProfileRequest(string OrganizationName, PartnerType? PartnerType, string? AvatarUrl, string? CoverUrl, string? Bio, string? Industry, string? Website, string? ContactEmail, string? Phone, string? Address, IReadOnlyList<string>? Websites = null, PartnerIntroductionDetails? Introduction = null);
 public sealed record AssessorProfileDetails(string? JobTitle, string? CompanyName, int YearsOfExperience, string[]? Expertise,

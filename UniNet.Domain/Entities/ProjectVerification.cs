@@ -11,6 +11,8 @@ namespace UniNet.Domain.Entities
     {
         public Guid Id { get; set; }
         public Guid ProjectId { get; set; }
+        // Null only for historical requests whose version cannot be established safely.
+        public int? ProjectVersion { get; set; }
         // Immutable rubric snapshot for this case. Null only on historical cases.
         public string? AssessmentRubricJson { get; set; }
         public string? ProjectSnapshotJson { get; set; }

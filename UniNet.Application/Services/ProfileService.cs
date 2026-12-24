@@ -97,6 +97,25 @@ public sealed partial class ProfileService(UniNetDbContext db)
         await db.SaveChangesAsync(ct);
         return AuthMapping.ToResponse(account);
     }
+    public async Task<AccountResponse> Staff(Guid accountId, StaffProfileRequest request, CancellationToken ct)
+    {
+        var account = await db.Accounts.Include(a => a.Profile).SingleOrDefaultAsync(a => a.Id == accountId, ct)
+            ?? throw new AuthException("ACCOUNT_NOT_FOUND", "Account not found.", 404);
+        if (account.Role is not (AccountRole.Admin or AccountRole.Accountant or AccountRole.Verifier or AccountRole.Moderator))
+            throw new AuthException("FORBIDDEN_ROLE", "Only internal staff can update this profile.", 403);
+        if (account.Status != AccountStatus.Active) throw new AuthException("ACCOUNT_SUSPENDED", "Account is inactive.", 403);
+        var p = account.Profile ?? throw new AuthException("PROFILE_NOT_FOUND", "Profile not found.", 404);
+        ValidateName(request.FullName); Max(request.Bio, 4000, "Bio"); Max(request.ContactEmail, 255, "Contact email");
+        Max(request.Phone, 30, "Phone"); Max(request.Address, 2000, "Address");
+        ValidateContact(request.ContactEmail, request.Phone);
+        var nickname = Nickname(request.Nickname, p.Nickname);
+        await PortraitAssetPolicy.Retain(db, accountId, request.AvatarUrl, p.AvatarUrl, ct);
+        p.FullName = request.FullName.Trim(); p.Nickname = nickname; p.AvatarUrl = Optional(request.AvatarUrl);
+        p.Bio = Optional(request.Bio); p.ContactEmail = Optional(request.ContactEmail);
+        p.Phone = Optional(request.Phone); p.Address = Optional(request.Address); p.UpdatedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return AuthMapping.ToResponse(account);
+    }
     public async Task<AccountResponse> Partner(Guid accountId, PartnerProfileRequest request, CancellationToken ct)
     {
         var introduction = request.Introduction is null ? null : ValidateIntroduction(request.Introduction);

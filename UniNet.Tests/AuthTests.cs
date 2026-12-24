@@ -125,6 +125,33 @@ public sealed class AuthTests
             await Assert.ThrowsAsync<AuthException>(() => auth.CreateStaffAccount(admin.Id, new("Other admin", "other-admin@auth.test", "Password123", "Password123", AccountRole.Admin), default));
         }
     }
+    [Theory]
+    [InlineData(AccountRole.Admin)]
+    [InlineData(AccountRole.Accountant)]
+    [InlineData(AccountRole.Verifier)]
+    [InlineData(AccountRole.Moderator)]
+    public async Task StaffCanUpdateOwnBasicProfileWithoutChangingRoleOrVerification(AccountRole role)
+    {
+        var (connection, db, _, profiles) = await Setup();
+        await using (connection) await using (db)
+        {
+            var account = new Account { Email = "staff@auth.test", Role = role, Status = AccountStatus.Active,
+                Profile = new UserProfile { FullName = "Staff", Nickname = "Staff", IsVerified = true } };
+            db.Accounts.Add(account); await db.SaveChangesAsync();
+            var updated = await profiles.Staff(account.Id, new("New Name", "Nickname", null, "Bio",
+                "contact@auth.test", "0901234567", "HCMC"), default);
+            Assert.Equal(role, updated.Role);
+            Assert.Equal(account.Email, updated.Email);
+            Assert.True(updated.Profile!.IsVerified);
+            Assert.Equal("New Name", updated.Profile.FullName);
+            Assert.Equal("0901234567", updated.Profile.Phone);
+            account.Role = AccountRole.Student; await db.SaveChangesAsync();
+            var denied = await Assert.ThrowsAsync<AuthException>(() => profiles.Staff(account.Id,
+                new("Invalid", null, null, null, null, null, null), default));
+            Assert.Equal("FORBIDDEN_ROLE", denied.Code);
+        }
+    }
+
     private static async Task<(SqliteConnection, UniNetDbContext, AuthService, ProfileService)> Setup()
     {
         var connection = new SqliteConnection("Data Source=:memory:");

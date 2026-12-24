@@ -12,11 +12,11 @@ internal static class ProjectVerificationSummaries
         if (projectIds.Length == 0) return new();
 
         // Only load summary fields, not project snapshots, meeting details or drafts.
-        var query = db.ProjectVerifications.AsNoTracking().Where(v => projectIds.Contains(v.ProjectId));
+        var query = db.ProjectVerifications.AsNoTracking().Where(v => projectIds.Contains(v.ProjectId) && v.ProjectVersion == v.Project.Version && v.Status != ProjectVerificationStatus.Cancelled);
         if (finalizedOnly) query = query.Where(v => v.FinalizedAt != null);
         var attempts = await query.Select(v => new
         {
-            v.Id, v.ProjectId, v.Status, v.FinalizedAt, v.FinalizedByUserId, v.CreatedAt, v.SubmittedAt
+            v.Id, v.ProjectId, v.ProjectVersion, v.Status, v.FinalizedAt, v.FinalizedByUserId, v.CreatedAt, v.SubmittedAt
         }).ToListAsync(ct);
         var latest = attempts.GroupBy(v => v.ProjectId).Select(g => finalizedOnly
             ? g.OrderByDescending(v => v.FinalizedAt).ThenByDescending(v => v.CreatedAt).ThenBy(v => v.Id).First()
@@ -27,7 +27,7 @@ internal static class ProjectVerificationSummaries
             .Select(v => v.Id).ToArray();
         if (finalizedIds.Length == 0)
             return latest.ToDictionary(v => v.ProjectId,
-                v => new PortfolioProjectVerification(v.Id, v.Status.ToString(), v.FinalizedAt));
+                v => new PortfolioProjectVerification(v.Id, v.Status.ToString(), v.FinalizedAt, ProjectVersion: v.ProjectVersion));
         var assignments = await db.VerificationAssignments.AsNoTracking()
             .Where(a => finalizedIds.Contains(a.ProjectVerificationId) && a.Status == VerificationAssignmentStatus.Completed)
             .Select(a => new
@@ -45,7 +45,7 @@ internal static class ProjectVerificationSummaries
                 .ThenByDescending(a => a.CompletedAt).ThenByDescending(a => a.AssignedAt).ThenBy(a => a.Id)
                 .FirstOrDefault();
             var score = ProjectAssessmentPolicy.ReadResult(assignment?.AssessmentJson)?.TotalScore;
-            return new PortfolioProjectVerification(v.Id, v.Status.ToString(), v.FinalizedAt, assignment?.Assessor, score);
+            return new PortfolioProjectVerification(v.Id, v.Status.ToString(), v.FinalizedAt, assignment?.Assessor, score, v.ProjectVersion);
         });
     }
 }
