@@ -60,7 +60,7 @@ public record ProjectDetailResponse(
     List<ProjectJoinRequestResponse>? JoinRequests = null,
     ProjectLeaderInfo? Leader = null,
     UniNet.Application.DTOs.Projects.ExternalProjectDraftData? ExternalDetails = null,
-    SpecializationResponse? Specialization = null
+    SpecializationResponse? Specialization = null, int Version = 1
     );
 
 public record CreatorInfo(
@@ -104,7 +104,7 @@ public record ProjectListItemResponse(
     CreatorInfo Creator,
     List<ProjectSkillInfo> Skills,
     ProjectLeaderInfo? Leader = null,
-    SpecializationResponse? Specialization = null
+    SpecializationResponse? Specialization = null, int Version = 1
 );
 
 // ============ PROJECT MEMBER RESPONSE ============
@@ -140,7 +140,7 @@ public record DiscoveryProjectResponse(
     DateTimeOffset CreatedAt,
     CreatorInfo Creator,
     List<ProjectSkillInfo> Skills,
-    SpecializationResponse? Specialization = null
+    SpecializationResponse? Specialization = null, int Version = 1
 );
 
 public record DiscoveryProjectsResponse(

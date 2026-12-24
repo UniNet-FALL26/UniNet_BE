@@ -1,0 +1,131 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using UniNet.Application.Common;
+using UniNet.Domain.Entities;
+using UniNet.Domain.Enums;
+
+namespace UniNet.Application.Services;
+
+public sealed record ProjectVersionItem(int Version, bool IsCurrent, string VerificationStatus,
+    Guid? VerificationId, int VerificationCount, decimal? TotalScore, DateTimeOffset? FinalizedAt,
+    DateTimeOffset? VerifiedAt, DateTimeOffset? SnapshotCapturedAt);
+public sealed record ProjectVersionHistory(Guid ProjectId, int CurrentVersion, int? LatestVerifiedVersion,
+    int LegacyVerificationCount, ProjectVersionItem[] Items, int TotalVersions, int Page, int PageSize);
+public sealed record ProjectVersionChange(string Field, JsonNode? Before, JsonNode? After);
+public sealed record ProjectVersionComparison(Guid ProjectId, int Version, int? PreviousVersion,
+    AssignmentProjectResponse Project, DateTimeOffset? CapturedAt, ProjectVersionChange[] Changes);
+
+public sealed partial class ProjectHubService
+{
+    private async Task<Project> HistoryProject(Guid id, Guid accountId, CancellationToken ct)
+    {
+        var actor = await Actor(accountId, ct);
+        var project = await db.Projects.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct)
+            ?? throw new ProjectException("PROJECT_NOT_FOUND", "Project not found.", 404);
+        if (!await ProjectMembership.IsEffectiveMemberAsync(db, id, actor.Id, ct))
+            throw new ProjectException("FORBIDDEN", "Only the project owner and active members can view version history.", 403);
+        return project;
+    }
+
+    public async Task<ProjectVersionHistory> VersionsAsync(Guid id, Guid accountId, int page, int pageSize, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(db.Database.IsNpgsql()
+            ? System.Data.IsolationLevel.RepeatableRead : System.Data.IsolationLevel.Serializable, ct);
+        var project = await HistoryProject(id, accountId, ct);
+        page = Math.Max(page, 1); pageSize = Math.Clamp(pageSize, 1, 50);
+        var cases = db.ProjectVerifications.AsNoTracking().Where(v => v.ProjectId == id);
+        var legacyCount = await cases.CountAsync(v => v.ProjectVersion == null, ct);
+        var versions = cases.Where(v => v.ProjectVersion != null).Select(v => v.ProjectVersion!.Value)
+            .Union(db.Projects.Where(p => p.Id == id).Select(p => p.Version));
+        var total = await versions.CountAsync(ct);
+        var numbers = await versions.OrderByDescending(v => v)
+            .Skip((int)Math.Min((long)(page-1)*pageSize, int.MaxValue)).Take(pageSize).ToArrayAsync(ct);
+        var attempts = await cases.Where(v => v.ProjectVersion.HasValue && numbers.Contains(v.ProjectVersion.Value))
+            .Select(v => new { v.Id, Version = v.ProjectVersion!.Value, v.Status, v.FinalizedAt,
+                v.ProjectSnapshotCapturedAt, v.SubmittedAt, v.CreatedAt }).ToListAsync(ct);
+        var grouped = attempts.ToLookup(v => v.Version);
+        var selected = numbers.Select(number => new
+        {
+            Number = number,
+            Latest = grouped[number].Where(v => v.Status != ProjectVerificationStatus.Cancelled)
+                .OrderByDescending(v => v.SubmittedAt).ThenByDescending(v => v.CreatedAt).ThenBy(v => v.Id).FirstOrDefault(),
+            Count = grouped[number].Count()
+        }).ToArray();
+        var finalizedIds = selected.Where(v => v.Latest?.FinalizedAt != null).Select(v => v.Latest!.Id).ToArray();
+        var reports = await db.VerificationReports.AsNoTracking().Where(r => r.ProjectVerificationId.HasValue &&
+            finalizedIds.Contains(r.ProjectVerificationId.Value))
+            .Select(r => new { Id = r.ProjectVerificationId!.Value, r.AssessmentJson }).ToDictionaryAsync(r => r.Id, ct);
+        var latestVerified = await cases.Where(v => v.ProjectVersion != null && v.Status == ProjectVerificationStatus.Verified &&
+            v.FinalizedAt != null).MaxAsync(v => v.ProjectVersion, ct);
+        var result = new ProjectVersionHistory(id, project.Version, latestVerified, legacyCount, selected.Select(v =>
+        {
+            var latest = v.Latest;
+            var score = latest == null ? null : ProjectAssessmentPolicy.ReadResult(reports.GetValueOrDefault(latest.Id)?.AssessmentJson)?.TotalScore;
+            return new ProjectVersionItem(v.Number, v.Number == project.Version, latest?.Status.ToString() ?? "NotVerified",
+                latest?.Id, v.Count, score, latest?.FinalizedAt, latest?.Status == ProjectVerificationStatus.Verified ? latest.FinalizedAt : null,
+                latest?.ProjectSnapshotCapturedAt);
+        }).ToArray(), total, page, pageSize);
+        await tx.CommitAsync(ct);
+        return result;
+    }
+
+    // Only historical finalized content is a canonical version; cancelled draft attempts are not a release.
+    private async Task<(AssignmentProjectResponse Project, DateTimeOffset? CapturedAt)> VersionContent(Guid id, int version, int currentVersion, CancellationToken ct)
+    {
+        if (version == currentVersion)
+        {
+            var current = await VerificationProjectVersions.Projects(db).AsNoTracking().SingleAsync(p => p.Id == id, ct);
+            return (AssignmentMapping.ToProjectResponse(current, Map(current, current.CreatorId, null)), null);
+        }
+        var old = await db.ProjectVerifications.AsNoTracking().Where(v => v.ProjectId == id && v.ProjectVersion == version &&
+            v.FinalizedAt != null && (v.Status == ProjectVerificationStatus.Verified || v.Status == ProjectVerificationStatus.Failed) &&
+            v.ProjectSnapshotJson != null).OrderByDescending(v => v.FinalizedAt).ThenByDescending(v => v.SubmittedAt).ThenBy(v => v.Id)
+            .Select(v => new { v.ProjectSnapshotJson, v.ProjectSnapshotCapturedAt }).FirstOrDefaultAsync(ct);
+        if (old == null) throw new ProjectException("PROJECT_VERSION_NOT_FOUND", "No reliable snapshot exists for this version.", 404);
+        var snapshot = JsonSerializer.Deserialize<AssignmentProjectResponse>(old.ProjectSnapshotJson!);
+        return (snapshot ?? throw new ProjectException("PROJECT_VERSION_NOT_FOUND", "Snapshot is unavailable.", 404), old.ProjectSnapshotCapturedAt);
+    }
+
+    private static Dictionary<string, JsonNode?> Comparable(AssignmentProjectResponse p)
+    {
+        // Compare stable business fields only, not timestamps, profile display names or upload metadata.
+        var d = p.Details;
+        var fields = new Dictionary<string, object?>
+        {
+            ["title"] = p.Title, ["description"] = p.Description, ["projectField"] = p.ProjectField,
+            ["specialization"] = p.Specialization?.Id,
+            ["technologies"] = (p.Technologies ?? []).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray(),
+            ["details.description"] = d?.Description, ["details.features"] = d?.Features ?? [],
+            ["details.results"] = d?.Results,
+            ["details.documents"] = (d?.Documents ?? []).Select(f => new { f.Url, f.Name, f.Type }).OrderBy(f => f.Url).ToArray(),
+            ["details.media"] = (d?.Media ?? []).Select(f => new { f.Url, f.Name, f.Type }).OrderBy(f => f.Url).ToArray(),
+            ["details.links"] = (d?.Links ?? []).OrderBy(f => f.Url).ToArray(),
+            ["details.startDate"] = d?.StartDate, ["details.actualEndDate"] = d?.ActualEndDate,
+            ["members"] = p.Members.Select(m => new { m.UserId, m.Role, m.Status }).OrderBy(m => m.UserId).ToArray(),
+            ["leaderId"] = p.LeaderId, ["externalDetails"] = p.ExternalDetails
+        };
+        return fields.ToDictionary(x => x.Key, x => JsonSerializer.SerializeToNode(x.Value, Json));
+    }
+
+    public async Task<ProjectVersionComparison> VersionChangesAsync(Guid id, int version, Guid accountId, CancellationToken ct)
+    {
+        // Repeatable read ensures current Version and its live content belong to the same database snapshot.
+        await using var tx = await db.Database.BeginTransactionAsync(db.Database.IsNpgsql()
+            ? System.Data.IsolationLevel.RepeatableRead : System.Data.IsolationLevel.Serializable, ct);
+        var project = await HistoryProject(id, accountId, ct);
+        if (version < 1 || version > project.Version)
+            throw new ProjectException("PROJECT_VERSION_NOT_FOUND", "Project version not found.", 404);
+        var (content, capturedAt) = await VersionContent(id, version, project.Version, ct);
+        var changes = Array.Empty<ProjectVersionChange>();
+        if (version > 1)
+        {
+            var (previous, _) = await VersionContent(id, version - 1, project.Version, ct);
+            var before = Comparable(previous); var after = Comparable(content);
+            changes = after.Where(f => !JsonNode.DeepEquals(before[f.Key], f.Value))
+                .Select(f => new ProjectVersionChange(f.Key, before[f.Key], f.Value)).ToArray();
+        }
+        await tx.CommitAsync(ct);
+        return new(id, version, version > 1 ? version - 1 : null, content, capturedAt, changes);
+    }
+}

@@ -39,6 +39,7 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
         var verification = new ProjectVerification
         {
             Id = Guid.NewGuid(), ProjectId = project.Id, Project = project,
+            ProjectVersion = project.Version,
             AssessmentRubricJson = ProjectAssessmentPolicy.CurrentSnapshot(),
             ProjectSnapshotJson = await VerificationProjectVersions.CaptureAsync(db, project, ct),
             ProjectSnapshotCapturedAt = now,

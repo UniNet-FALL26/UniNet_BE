@@ -12,6 +12,7 @@ public sealed record PortfolioSkill
 public sealed record PortfolioProject
 {
     public Guid? ProjectId { get; init; }
+    public int? Version { get; init; }
     public string? PersonalContribution { get; init; }
     public string? Role { get; init; }
     public DateTimeOffset? CompletedAt { get; init; }
@@ -103,7 +104,7 @@ public sealed record ProfileAppearanceSettings
 }
 
 public sealed record PortfolioProjectVerification(Guid Id, string Status, DateTimeOffset? FinalizedAt,
-    AssignmentAssigneeResponse? Assessor = null, decimal? TotalScore = null)
+    AssignmentAssigneeResponse? Assessor = null, decimal? TotalScore = null, int? ProjectVersion = null)
 {
     public DateTimeOffset? VerifiedAt => Status == nameof(UniNet.Domain.Enums.ProjectVerificationStatus.Verified)
         ? FinalizedAt : null;

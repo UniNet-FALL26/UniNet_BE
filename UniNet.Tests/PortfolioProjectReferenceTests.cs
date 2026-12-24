@@ -49,11 +49,11 @@ public sealed class PortfolioProjectReferenceTests
         Assert.Null(item.Verification);
         Assert.DoesNotContain("Spoofed title", account.Profile!.CareerProfile!.ProjectsJson!);
         var visitor = await service.Read(account.Profile.Id, null, default);
-        Assert.Equal(project.Id, Assert.Single(visitor.Portfolio.Projects).ProjectId);
-        Assert.Single((await service.ApplicationSnapshot(account.Id, default)).Portfolio.Projects);
+        Assert.Empty(visitor.Portfolio.Projects);
+        Assert.Empty((await service.ApplicationSnapshot(account.Id, default)).Portfolio.Projects);
         await Assert.ThrowsAsync<AuthException>(() => service.Save(account.Id, request with { Projects = [request.Projects[0], request.Projects[0]] }, default));
         var package = new Package { Id = Guid.NewGuid(), Code = "VERIFY", Name = "Verification", Type = PackageType.Verification, Role = TargetRole.Student, IsActive = true, Price = 15000 };
-        var verification = new ProjectVerification { Id = Guid.NewGuid(), Project = project, RequestByUser = owner.Profile!, Package = package, Status = ProjectVerificationStatus.Failed, FinalizedAt = DateTimeOffset.UtcNow };
+        var verification = new ProjectVerification { Id = Guid.NewGuid(), Project = project, ProjectVersion = project.Version, RequestByUser = owner.Profile!, Package = package, Status = ProjectVerificationStatus.Failed, FinalizedAt = DateTimeOffset.UtcNow };
         db.ProjectVerifications.Add(verification);
         await db.SaveChangesAsync();
         var failed = Assert.Single((await service.Me(account.Id, default)).Portfolio.Projects).Verification!;
@@ -66,7 +66,7 @@ public sealed class PortfolioProjectReferenceTests
         Assert.Equal(verification.FinalizedAt, passed.VerifiedAt);
         Assert.Equal(passed.VerifiedAt, Assert.Single((await service.Read(account.Profile!.Id, null, default)).Portfolio.Projects).Verification!.VerifiedAt);
         // A new pending attempt does not erase the last official portfolio result.
-        db.ProjectVerifications.Add(new ProjectVerification { Project = project, RequestByUser = owner.Profile!,
+        db.ProjectVerifications.Add(new ProjectVerification { Project = project, ProjectVersion = project.Version, RequestByUser = owner.Profile!,
             Package = package, Status = ProjectVerificationStatus.Pending, SubmittedAt = DateTimeOffset.UtcNow.AddHours(1) });
         await db.SaveChangesAsync();
         Assert.Equal(passed, Assert.Single((await service.Me(account.Id, default)).Portfolio.Projects).Verification);

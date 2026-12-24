@@ -10,7 +10,7 @@ public record ProjectVerificationResponse(Guid Id, Guid ProjectId, string Projec
     ProjectVerificationStatus Status, DateTimeOffset SubmittedAt, DateTimeOffset? ScheduledStartAt,
     DateTimeOffset? ScheduledEndAt, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt,
     VerificationBookingStatus BookingStatus = VerificationBookingStatus.None, Guid? ReservationId = null,
-    DateTimeOffset? ReservedUntil = null, DateTimeOffset? BookingConfirmedAt = null, DateTimeOffset? AssignmentEligibleAt = null, VerificationMeetingReminder? MeetingReminder = null);
+    DateTimeOffset? ReservedUntil = null, DateTimeOffset? BookingConfirmedAt = null, DateTimeOffset? AssignmentEligibleAt = null, VerificationMeetingReminder? MeetingReminder = null, int? ProjectVersion = null);
 public record VerificationMeetingReminder(DateTimeOffset RemindAt, DateTimeOffset StartAt, DateTimeOffset EndAt);
 public record ProjectVerificationsResponse(int Page, int PageSize, int TotalItems, int TotalPages,
     List<ProjectVerificationResponse> Verifications);

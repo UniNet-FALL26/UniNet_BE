@@ -28,21 +28,50 @@ internal static class VerificationProjectVersions
     {
         if (await db.Projects.AnyAsync(p => p.Id == projectId && p.Status == ProjectStatus.Hidden, ct))
             throw new ProjectException("PROJECT_HIDDEN", "Hidden projects cannot be modified.", 409);
-        var verifications = await db.ProjectVerifications.Where(v => v.ProjectId == projectId &&
-            (v.Status == ProjectVerificationStatus.Pending || v.ProjectSnapshotJson == null)).ToListAsync(ct);
-        if (verifications.Any(v => v.Status == ProjectVerificationStatus.Pending))
+        if (await db.ProjectVerifications.AnyAsync(v => v.ProjectId == projectId &&
+            v.Status == ProjectVerificationStatus.Pending, ct))
             throw new ProjectException("PROJECT_VERIFICATION_IN_PROGRESS",
-                "Dự án đang được thẩm định. Bạn có thể chỉnh sửa sau khi yêu cầu kết thúc.", 409);
+                "The project cannot be modified while verification is pending.", 409);
+        // Never manufacture a historical snapshot from today's project content.
+    }
 
-        if (verifications.Count == 0) return;
-        // Legacy cases have no submission-time snapshot. Preserve their last available content before editing.
-        var project = await Projects(db).AsNoTracking().SingleAsync(p => p.Id == projectId, ct);
-        var snapshot = await CaptureAsync(db, project, ct);
-        var capturedAt = DateTimeOffset.UtcNow;
-        foreach (var verification in verifications)
+    private static bool IsChanged(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry entry, params string[] fields)
+    {
+        if (entry.State == EntityState.Added || entry.State == EntityState.Deleted) return true;
+        return fields.Any(field =>
         {
-            verification.ProjectSnapshotJson = snapshot;
-            verification.ProjectSnapshotCapturedAt = capturedAt;
-        }
+            var property = entry.Property(field);
+            if (!property.IsModified) return false;
+            if (property.OriginalValue is string before && property.CurrentValue is string after &&
+                (before.StartsWith("[") || before.StartsWith("{")) && (after.StartsWith("[") || after.StartsWith("{")))
+            {
+                try { return !System.Text.Json.Nodes.JsonNode.DeepEquals(
+                    System.Text.Json.Nodes.JsonNode.Parse(before), System.Text.Json.Nodes.JsonNode.Parse(after)); }
+                catch (JsonException) { }
+            }
+            return !Equals(property.OriginalValue, property.CurrentValue);
+        });
+    }
+
+    // Call within the same serializable transaction as the content change, before SaveChanges.
+    public static async Task AdvanceIfChangedAsync(UniNetDbContext db, Project project, CancellationToken ct)
+    {
+        db.ChangeTracker.DetectChanges();
+        var relevantChange = IsChanged(db.Entry(project), nameof(Project.Title), nameof(Project.Description),
+            nameof(Project.ProjectField), nameof(Project.SpecializationId), nameof(Project.Technologies),
+            nameof(Project.ExternalDetailsJson), nameof(Project.ExternalLeaderName), nameof(Project.SubmitterIsLeader),
+            nameof(Project.SubmitterRole), nameof(Project.SubmitterContribution), nameof(Project.ImplementationStartDate),
+            nameof(Project.ImplementationEndDate))
+            || db.ChangeTracker.Entries<ProjectDetail>().Any(e => e.Entity.ProjectId == project.Id &&
+                IsChanged(e, nameof(ProjectDetail.Description), nameof(ProjectDetail.Features), nameof(ProjectDetail.Results),
+                    nameof(ProjectDetail.Documents), nameof(ProjectDetail.Media), nameof(ProjectDetail.Links),
+                    nameof(ProjectDetail.StartDate), nameof(ProjectDetail.ActualEndDate)))
+            || db.ChangeTracker.Entries<ProjectMember>().Any(e => e.Entity.ProjectId == project.Id &&
+                IsChanged(e, nameof(ProjectMember.Role), nameof(ProjectMember.Status), nameof(ProjectMember.PositionId), nameof(ProjectMember.LeftAt)));
+        if (!relevantChange) return;
+        await PrepareEditAsync(db, project.Id, ct);
+        if (await db.ProjectVerifications.AnyAsync(v => v.ProjectId == project.Id && v.ProjectVersion == project.Version &&
+            v.FinalizedAt != null && (v.Status == ProjectVerificationStatus.Verified || v.Status == ProjectVerificationStatus.Failed), ct))
+            project.Version = checked(project.Version + 1);
     }
 }

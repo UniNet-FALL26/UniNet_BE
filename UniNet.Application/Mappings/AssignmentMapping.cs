@@ -30,5 +30,5 @@ public static class AssignmentMapping
         project,
         a.Report == null ? null : ProjectVerificationMapping.ToReportResponse(a.Report),
         Services.ProjectAssessmentPolicy.ReadRubric(a.ProjectVerification.AssessmentRubricJson),
-        new(a.AssignedToUserId, a.AssignedToUser.FullName, a.AssignedToUser.AvatarUrl, a.AssignedToUser.Nickname), a.ProjectVerification.ProjectSnapshotCapturedAt);
+        new(a.AssignedToUserId, a.AssignedToUser.FullName, a.AssignedToUser.AvatarUrl, a.AssignedToUser.Nickname), a.ProjectVerification.ProjectSnapshotCapturedAt, a.ProjectVerification.ProjectVersion);
 }

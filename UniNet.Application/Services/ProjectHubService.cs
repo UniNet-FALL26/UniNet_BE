@@ -98,18 +98,17 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
     public async Task<PartnerVerifiedProjectResponse> GetVerifiedVersionAsync(Guid id, Guid accountId, CancellationToken ct)
     {
         // Apply the same public-project, active-account read policy.
-        await GetAsync(id, accountId, ct);
+        var current = await GetAsync(id, accountId, ct);
         var verification = await db.ProjectVerifications.AsNoTracking()
             .Include(v => v.Assignments).ThenInclude(a => a.Report)
-            .Where(v => v.ProjectId == id && v.Status == ProjectVerificationStatus.Verified && v.FinalizedAt != null)
-            .OrderByDescending(v => v.FinalizedAt).ThenByDescending(v => v.Id).FirstOrDefaultAsync(ct);
-        if (verification == null)
+            .Where(v => v.ProjectId == id && v.ProjectVersion == current.Version && v.Project.Version == current.Version && v.FinalizedAt != null &&
+                (v.Status == ProjectVerificationStatus.Verified || v.Status == ProjectVerificationStatus.Failed))
+            .OrderByDescending(v => v.FinalizedAt).ThenByDescending(v => v.CreatedAt).ThenBy(v => v.Id).FirstOrDefaultAsync(ct);
+        if (verification == null || verification.Status != ProjectVerificationStatus.Verified || verification.ProjectSnapshotJson == null)
             throw new ProjectException("VERIFIED_VERSION_NOT_AVAILABLE", "No finalized verified project result is available.", 404);
-        // Legacy assessments can have an official report without a captured project version.
-        // Preserve the report and its project identity, but do not present live content as verified evidence.
         var snapshot = VerificationProjectVersions.Read(verification);
         return new(verification.Id, snapshot == null ? null : verification.ProjectSnapshotCapturedAt, snapshot,
-            ProjectVerificationMapping.ToFinalResponse(verification), verification.ProjectId);
+            ProjectVerificationMapping.ToFinalResponse(verification), verification.ProjectId, verification.ProjectVersion);
     }
 
     public async Task<HubItems<HubPerson>> PeopleAsync(Guid accountId, string? q, CancellationToken ct)
@@ -132,7 +131,8 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
     {
         var summaries = await ProjectVerificationSummaries.LoadAsync(db, projects.Select(p => p.Id).ToArray(),
             finalizedOnly: false, ct);
-        return projects.Select(p => p with { Verification = summaries.GetValueOrDefault(p.Id) }).ToArray();
+        return projects.Select(p => p with { Verification = summaries.GetValueOrDefault(p.Id) is { } summary &&
+            summary.ProjectVersion == p.Version ? summary : null }).ToArray();
     }
 
     internal static async Task<HubProject[]> WithUploadMetadata(UniNetDbContext db, HubProject[] projects, CancellationToken ct)
@@ -169,7 +169,7 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
             r == null ? null : new(r.Id, r.Description, Positions(r.Positions), r.Deadline, (short)r.Status, r.PublishedAt),
             p.Members.OrderBy(m => m.JoinedAt).ThenBy(m => m.Id).Select(m => new HubMember(m.Id, m.UserId,
                 m.User.FullName, m.User.AvatarUrl, m.Role, m.PositionId, (short)m.Status, m.JoinedAt)).ToArray(),
-            review == null ? null : new(review.Challenges, review.LessonsLearned), p.ChatRoomId, p.CreatedAt, p.UpdatedAt, SpecializationMapping.ToResponse(p.Specialization));
+            review == null ? null : new(review.Challenges, review.LessonsLearned), p.ChatRoomId, p.CreatedAt, p.UpdatedAt, SpecializationMapping.ToResponse(p.Specialization), Version: p.Version);
     }
 
     private static T? Read<T>(string? value)

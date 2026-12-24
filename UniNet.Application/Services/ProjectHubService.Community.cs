@@ -241,6 +241,7 @@ public sealed partial class ProjectHubService
                 }
                 member.Role = position?.Name ?? r.Role; member.PositionId = position?.Id; member.JoinRequestId = r.Id;
                 member.Status = ProjectMemberStatus.Active; member.JoinedAt = now; member.LeftAt = null; member.UpdatedAt = now;
+                await VerificationProjectVersions.AdvanceIfChangedAsync(db, p, ct);
                 var competing = await db.ProjectJoinRequests.Where(other => other.ProjectId == p.Id && other.UserId == r.UserId &&
                     other.Id != r.Id && other.Status == ProjectJoinRequestStatus.Pending).ToListAsync(ct);
                 foreach (var other in competing) { other.Status = ProjectJoinRequestStatus.Cancelled; other.UpdatedAt = now; }
@@ -280,6 +281,7 @@ public sealed partial class ProjectHubService
                 member.PositionId = position.Id; member.Role = position.Name;
             }
             member.UpdatedAt = DateTimeOffset.UtcNow; p.UpdatedAt = member.UpdatedAt;
+            await VerificationProjectVersions.AdvanceIfChangedAsync(db, p, ct);
             await db.SaveChangesAsync(ct); return true;
         }, ct);
         return await Response(await Project(id, ct), actor.Id, ct);

@@ -12,6 +12,7 @@ namespace UniNet.Domain.Entities
     public sealed class Project
     {
         public Guid Id { get; set; } = Guid.NewGuid();
+        public int Version { get; set; } = 1;
         public Guid CreatorId { get; set; }
         public string? LogoUrl { get; set; }
         public string? Technologies { get; set; }

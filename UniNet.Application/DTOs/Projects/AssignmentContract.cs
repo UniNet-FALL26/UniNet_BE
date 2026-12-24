@@ -34,7 +34,7 @@ public record AssignmentProjectResponse(Guid Id, string Title, string ProjectFie
 public record AssignmentAssigneeResponse(Guid UserId, string FullName, string? AvatarUrl, string Nickname);
 public record AssignmentDetailResponse(AssignmentResponse Assignment, AssignmentProjectResponse Project,
     VerificationReportResponse? Report,
-    AssessmentRubric? AssessmentRubric = null, AssignmentAssigneeResponse? AssignedToUser = null, DateTimeOffset? ProjectSnapshotCapturedAt = null);
+    AssessmentRubric? AssessmentRubric = null, AssignmentAssigneeResponse? AssignedToUser = null, DateTimeOffset? ProjectSnapshotCapturedAt = null, int? ProjectVersion = null);
 public record AssignmentsResponse(int Page, int PageSize, int TotalItems, int TotalPages,
     List<AssignmentResponse> Assignments);
 public record SuitableVerificatorResponse(Guid UserId, string FullName);

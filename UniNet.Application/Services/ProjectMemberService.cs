@@ -176,6 +176,7 @@ public sealed class ProjectMemberService(
         member.LeftAt = now;
         member.UpdatedAt = now;
         project.UpdatedAt = now;
+        await VerificationProjectVersions.AdvanceIfChangedAsync(db, project, ct);
         var activeIdentities = await db.ProjectGitMemberIdentities
             .Where(x => x.ProjectId == project.Id && x.UserProfileId == member.UserId &&
                 x.Status == ProjectGitMemberIdentityStatus.Active)

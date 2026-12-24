@@ -61,6 +61,7 @@ public sealed partial class ProjectHubService
         }
         if (request.Details != null) SaveDetails(p, request.Details, now);
         if (request.Timeline != null) SaveTimeline(p, request.Timeline, now);
+        await VerificationProjectVersions.AdvanceIfChangedAsync(db, p, ct);
         p.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
         return p;
@@ -87,6 +88,7 @@ public sealed partial class ProjectHubService
             if (kind == "documents") details.Documents = JsonSerializer.Serialize(files, Json);
             else details.Media = JsonSerializer.Serialize(files, Json);
             var now = DateTimeOffset.UtcNow; details.UpdatedAt = now; p.UpdatedAt = now;
+            await VerificationProjectVersions.AdvanceIfChangedAsync(db, p, ct);
             return p;
         }, ct);
         return await Response(project, actor.Id, ct);
