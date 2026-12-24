@@ -161,6 +161,7 @@ builder.Services.AddRateLimiter(o =>
 });
 UniNet.API.Services.AssessorDataProtectionRegistration.AddAssessorDataProtection(builder.Services, builder.Configuration);
 builder.Services.AddScoped<AdminUsersService>();
+builder.Services.AddScoped<AdminAssessorsService>();
 builder.Services.AddScoped<AdminSkillsService>();
 builder.Services.AddScoped<AdminPermissionService>();
 builder.Services.AddScoped<FinanceService>();

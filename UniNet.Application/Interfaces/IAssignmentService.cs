@@ -14,7 +14,7 @@ public interface IAssignmentService
         int page = 1, int pageSize = 10, CancellationToken ct = default);
     // Only an active Admin can access all assignments.
     Task<AssignmentsResponse> GetAllAssignmentsAsync(Guid accountId, VerificationAssignmentStatus? status = null,
-        int page = 1, int pageSize = 10, CancellationToken ct = default);
+        int page = 1, int pageSize = 10, CancellationToken ct = default, Guid? assessorId = null);
     Task<AssignmentResponse> CreateAsync(Guid accountId, CreateAssignmentRequest request, CancellationToken ct = default);
     Task<AssignmentResponse> CancelAsync(Guid assignmentId, Guid accountId, CancelAssignmentRequest request, CancellationToken ct = default);
     Task<AssignmentResponse> UpdateAsync(Guid assignmentId, Guid accountId, UpdateAssignmentRequest request,

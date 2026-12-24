@@ -35,9 +35,9 @@ public sealed partial class ProjectVerificationTests
     }
 
     [Theory]
-    [InlineData(15, 10, 5, 50)]
-    [InlineData(0, 10, -10, -100)]
-    [InlineData(0, 0, 0, 0)]
+    [InlineData(15, 10, 5, 50.0)]
+    [InlineData(0, 10, -10, -100.0)]
+    [InlineData(0, 0, 0, 0.0)]
     [InlineData(5, 0, 5, null)]
     [InlineData(2, 3, -1, -33.33)]
     public void AssignmentStatisticsGrowthHandlesZeroAndRounding(int current, int previous, int diff, double? growth)

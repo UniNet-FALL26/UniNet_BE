@@ -53,10 +53,50 @@ public sealed partial class AssignmentService(UniNetDbContext db) : IAssignmentS
 
     public async Task<AssignmentsResponse> GetAllAssignmentsAsync(Guid accountId,
         VerificationAssignmentStatus? status = null, int page = 1, int pageSize = 10,
-        CancellationToken ct = default)
+        CancellationToken ct = default, Guid? assessorId = null)
     {
         await GetActorAsync(accountId, AccountRole.Admin, ct);
+        if (assessorId.HasValue)
+        {
+            Require(await db.UserProfiles.AsNoTracking().AnyAsync(p => p.Id == assessorId.Value &&
+                p.Account.Role == AccountRole.Assessor && p.Account.Status != AccountStatus.Deleted, ct),
+                "ASSESSOR_NOT_FOUND", "Assessor profile not found. Use profileId, not accountId.", 404);
+            return await AssessorHistoryAsync(assessorId.Value, status, page, pageSize, ct);
+        }
         return await ListAsync(AssignmentQuery().AsNoTracking(), status, page, pageSize, ct);
+    }
+
+    private async Task<AssignmentsResponse> AssessorHistoryAsync(Guid assessorId,
+        VerificationAssignmentStatus? status, int page, int pageSize, CancellationToken ct)
+    {
+        Require(!status.HasValue || Enum.IsDefined(status.Value), "INVALID_ASSIGNMENT_STATUS", "Invalid assignment status.");
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+        var query = db.VerificationAssignments.AsNoTracking().Where(a => a.AssignedToUserId == assessorId);
+        if (status.HasValue) query = query.Where(a => a.Status == status.Value);
+        var total = await query.CountAsync(ct);
+        var rows = await query.OrderByDescending(a => a.AssignedAt).ThenBy(a => a.Id)
+            .Skip((int)Math.Min((long)(page - 1) * pageSize, int.MaxValue)).Take(pageSize)
+            .Select(a => new
+            {
+                Assignment = new AssignmentResponse(a.Id, a.ProjectVerificationId, a.AssignedToUserId,
+                    a.AdminId, a.Status, a.AssignedAt, a.AssignmentDueAt, a.ReportDueAt,
+                    a.ReplacedAt, a.ReplacementReason, a.ReplacedBy == null ? (Guid?)null : a.ReplacedBy.Id,
+                    a.CreatedAt, a.UpdatedAt, a.ProjectVerification.ScheduledStartAt,
+                    a.ProjectVerification.ScheduledEndAt, a.ProjectVerification.MeetingStartAt,
+                    a.ProjectVerification.MeetingEndAt, a.CompletedAt, a.CancelledReason),
+                a.ProjectVerification.ProjectId,
+                ProjectTitle = a.ProjectVerification.Project.Title,
+                ReportId = a.Report == null ? (Guid?)null : a.Report.Id,
+                Outcome = a.Report == null ? null : a.Report.Outcome,
+                AssessmentJson = a.Report == null ? null : a.Report.AssessmentJson
+            }).ToListAsync(ct);
+        return new(page, pageSize, total, (int)((total + (long)pageSize - 1) / pageSize),
+            rows.Select(r => r.Assignment with
+            {
+                ProjectId = r.ProjectId, ProjectTitle = r.ProjectTitle, ReportId = r.ReportId,
+                Outcome = r.Outcome, TotalScore = ProjectAssessmentPolicy.ReadResult(r.AssessmentJson)?.TotalScore
+            }).ToList());
     }
 
     private static async Task<AssignmentsResponse> ListAsync(IQueryable<VerificationAssignment> query,
