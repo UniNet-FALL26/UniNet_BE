@@ -113,4 +113,32 @@ public sealed partial class ProjectVerificationTests
         Assert.Equal(detail.ProjectSnapshotCapturedAt, assignment.ProjectSnapshotCapturedAt);
         Assert.Equal(detail.Project.Title, (await f.Service.GetDetailAsync(data.Case, f.Owner.Id)).Project.Title);
     }
+
+    [Fact]
+    public async Task LegacyVerifiedProjectAdvancesOnFirstRealEditWithoutRelabelingOldResult()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var data = await PrepareFinalReportAsync(f);
+        await new ReportService(f.Db).SubmitAsync(data.Staff.AccountId, FinalReport(data.Assignment));
+        var legacy = await f.Db.ProjectVerifications.SingleAsync(v => v.Id == data.Case);
+        legacy.ProjectVersion = null;
+        await f.Db.SaveChangesAsync();
+        var hub = new ProjectHubService(f.Db);
+        var initial = await hub.GetAsync(f.Project.Id, f.Owner.Id, default);
+        Assert.Equal(1, initial.Version);
+        Assert.Equal(1, initial.Verification!.ProjectVersion);
+        Assert.Equal("Verified", initial.CurrentVersionVerificationStatus);
+        var noChange = await hub.UpdateAsync(f.Project.Id, f.Owner.Id, new UpdateHubProjectRequest { Title = initial.Title }, default);
+        Assert.Equal(1, noChange.Version);
+        var edited = await hub.UpdateAsync(f.Project.Id, f.Owner.Id, new UpdateHubProjectRequest { Title = "New version title" }, default);
+        Assert.Equal(2, edited.Version);
+        Assert.Equal("NotVerified", edited.CurrentVersionVerificationStatus);
+        var history = await hub.VersionsAsync(f.Project.Id, f.Owner.Id, 1, 20, default);
+        Assert.Equal(1, history.LatestVerifiedVersion);
+        Assert.Equal("Verified", history.Items.Single(x => x.Version == 1).VerificationStatus);
+        Assert.Equal("NotVerified", history.Items.Single(x => x.Version == 2).VerificationStatus);
+        var detailed = await f.Service.GetDetailAsync(data.Case, f.Owner.Id);
+        Assert.Equal(1, detailed.Verification.ProjectVersion);
+        Assert.Equal(initial.Title, detailed.Project.Title);
+    }
 }

@@ -1,0 +1,192 @@
+diff --git a/src/types/project-hub.ts b/src/types/project-hub.ts
+index 23b013c..62f2783 100644
+--- a/src/types/project-hub.ts
++++ b/src/types/project-hub.ts
+@@ -63,5 +63,5 @@ export type ProjectVersionChange = { field: string; before: JsonValue; after: Js
+ export type ProjectVersionComparison = {
+   projectId: string; version: number; previousVersion: number | null;
+   project: import('@/services/assessor.service').AssessorProject;
+-  capturedAt: string | null; changes: ProjectVersionChange[];
++  capturedAt: string | null; changes: ProjectVersionChange[]; comparisonAvailable?: boolean;
+ };
+diff --git a/src/components/projects/hub/ProjectVersionHistoryPanel.tsx b/src/components/projects/hub/ProjectVersionHistoryPanel.tsx
+index 23541fa..a1f8b08 100644
+--- a/src/components/projects/hub/ProjectVersionHistoryPanel.tsx
++++ b/src/components/projects/hub/ProjectVersionHistoryPanel.tsx
+@@ -78,7 +78,8 @@ function Comparison({ projectId, version, onClose }: { projectId: string; versio
+       <View style={s.row}><HubAction compact title="Thay đổi" variant={!snapshot ? 'primary' : 'secondary'} onPress={() => setSnapshot(false)} /><HubAction compact title="Nội dung phiên bản" variant={snapshot ? 'primary' : 'secondary'} onPress={() => setSnapshot(true)} /></View>
+       {snapshot ? <><Text style={s.strong}>{data.project.title}</Text><Text style={s.value}>{data.project.description}</Text><ProjectDossier embedded project={data.project} onLinkError={setLinkError} />{data.project.members?.length ? <HubPanel compact title="Thành viên" icon="people">{data.project.members.map(member => <Text key={member.userId} style={s.value}>{member.fullName || member.nickname || member.userId}{member.role ? ` · ${member.role}` : ''}</Text>)}</HubPanel> : null}{!!linkError && <Text style={ui.error}>{linkError}</Text>}</> : <>
+         <Text style={s.strong}>{data.previousVersion == null ? 'Phiên bản đầu tiên' : `So sánh ${versionLabel(data.previousVersion)} → ${versionLabel(version)}`}</Text>
+-        {!data.changes.length && <Text style={ui.muted}>{data.previousVersion == null ? 'Chưa có phiên bản trước để so sánh.' : 'Không phát hiện khác biệt trong các trường được so sánh.'}</Text>}
++        {data.comparisonAvailable === false && <Text style={ui.muted}>Không còn bản chụp phiên bản trước nên không thể đối chiếu thay đổi. Bạn vẫn có thể xem nội dung phiên bản này.</Text>}
++        {data.comparisonAvailable !== false && !data.changes.length && <Text style={ui.muted}>{data.previousVersion == null ? 'Chưa có phiên bản trước để so sánh.' : 'Không phát hiện khác biệt trong các trường được so sánh.'}</Text>}
+         {data.changes.map((change, index) => <View key={index} style={s.change}><Text style={s.strong}>{fields[change.field] ?? change.field}</Text><View style={{ flexDirection: compact ? 'column' : 'row', gap: 10 }}>
+           <View style={[s.diff, { backgroundColor: '#FFF5F5' }]}><Text style={[s.caption, { color: '#B91C1C' }]}>Trước</Text><DataValue value={change.before} names={names} />{Array.isArray(change.before) && Array.isArray(change.after) && change.before.filter(item => !(change.after as JsonValue[]).includes(item)).length > 0 && change.before.every(item => typeof item === 'string') && <Text style={{ color: '#B91C1C', fontSize: 12 }}>Đã bỏ: {change.before.filter(item => !(change.after as JsonValue[]).includes(item)).join(', ')}</Text>}</View>
+           <View style={[s.diff, { backgroundColor: '#ECFDF3' }]}><Text style={[s.caption, { color: '#166534' }]}>Sau</Text><DataValue value={change.after} names={names} />{Array.isArray(change.before) && Array.isArray(change.after) && change.after.every(item => typeof item === 'string') && change.after.some(item => !(change.before as JsonValue[]).includes(item)) && <Text style={{ color: '#166534', fontSize: 12 }}>Đã thêm: {change.after.filter(item => !(change.before as JsonValue[]).includes(item)).join(', ')}</Text>}</View>
+diff --git a/src/components/profile/ProfileProjectsGallery.tsx b/src/components/profile/ProfileProjectsGallery.tsx
+index dd80438..550e25b 100644
+--- a/src/components/profile/ProfileProjectsGallery.tsx
++++ b/src/components/profile/ProfileProjectsGallery.tsx
+@@ -1,4 +1,3 @@
+-import { useHistoricalPortfolio } from './PortfolioSnapshotContext';
+ import { useState, type ReactNode } from 'react';
+ import { Pressable, StyleSheet, Text, View, type DimensionValue } from 'react-native';
+ import type { PortfolioProject, ProfileTheme } from '@/types/portfolio';
+@@ -20,7 +19,7 @@ function cardWidth(width: number): DimensionValue {
+ function rowHasVerifiedProject(projects: PortfolioProject[], index: number, columns: number) {
+   if (columns <= 1) return false;
+   const rowStart = Math.floor(index / columns) * columns;
+-  return projects.slice(rowStart, rowStart + columns).some(isVerifiedProject);
++  return projects.slice(rowStart, rowStart + columns).some(project => isVerifiedProject(project));
+ }
+ 
+ export function ProfileProjectsGallery({ projects, theme, thumbnail, width = 0, cardTestID, heading }: {
+@@ -28,13 +27,13 @@ export function ProfileProjectsGallery({ projects, theme, thumbnail, width = 0,
+   heading: (action: ReactNode) => ReactNode;
+ }) {
+   const editing = useProfileEditing();
+-  const historical = useHistoricalPortfolio();
+   const [open, setOpen] = useState(false);
+   const [previewWidth, setPreviewWidth] = useState(width);
+   const [modalWidth, setModalWidth] = useState(0);
+   const previewColumns = columnsForWidth(previewWidth);
+   const modalColumns = columnsForWidth(modalWidth);
+-  const displayed = editing || historical ? projects : projects.filter(project => !project.projectId || isVerifiedProject(project));
++  // Verification decorates the card; it is never a visibility filter.
++  const displayed = projects;
+   const visibleProjects = editing ? displayed : displayed.slice(0, 3);
+   const remaining = displayed.length - visibleProjects.length;
+   const close = () => setOpen(false);
+diff --git a/src/components/profile/ProfileProjectPicker.tsx b/src/components/profile/ProfileProjectPicker.tsx
+index e2fedbb..3ce814c 100644
+--- a/src/components/profile/ProfileProjectPicker.tsx
++++ b/src/components/profile/ProfileProjectPicker.tsx
+@@ -24,22 +24,24 @@ export function ProfileProjectPicker({ projects, limit, visible = true, refresh
+   const { width } = useWindowDimensions();
+   if (previousProjects !== projects) { setPreviousProjects(projects); setDraft(projects); }
+   useEffect(() => {
++    if (!visible) return;
+     const controller = new AbortController();
++    setLoading(true); setError(''); setOptions([]);
+     const load = async () => {
+       const eligible = await portfolioService.getEligibleProjects(controller.signal);
+       if (controller.signal.aborted) return;
+       const unique = new Map<string, PortfolioProject>();
+       for (const project of eligible) {
+         const projectId = project.projectId ?? project.id;
+-        if (projectId) { const option = { ...project, projectId, technologies: project.technologies ?? [], featured: false }; if (isVerifiedProject(option)) unique.set(projectId, option); }
++        if (projectId) { const option = { ...project, projectId, technologies: project.technologies ?? [], featured: false }; unique.set(projectId, option); }
+       }
+       setOptions([...unique.values()]);
+     };
+     load().catch(() => { if (!controller.signal.aborted) setError('Không tải được danh sách dự án. Vui lòng thử lại.'); })
+       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+     return () => controller.abort();
+-  }, [attempt, refresh, projects]);
+-  const list = [...options, ...projects.filter(project => !project.projectId)];
++  }, [attempt, refresh, projects, visible]);
++  const list = [...options, ...projects.filter(project => !project.projectId || !options.some(option => option.projectId === project.projectId))];
+   const hiddenSelections = !loading && !error ? draft.filter(project => project.projectId && !options.some(option => option.projectId === project.projectId)).length : 0;
+   const selectedIndex = (project: PortfolioProject) => draft.findIndex(item => project.projectId ? item.projectId === project.projectId : item === project);
+   const toggle = (project: PortfolioProject) => setDraft(current => {
+@@ -52,18 +54,21 @@ export function ProfileProjectPicker({ projects, limit, visible = true, refresh
+     footer={<View style={s.footer}><Text accessibilityLiveRegion="polite" style={s.count}>Đã chọn: {draft.length} dự án</Text><View style={s.actions}><HubAction compact title="Hủy" onPress={onClose} /><HubAction compact title="Thêm vào hồ sơ" icon="check" variant="primary" onPress={() => onApply(draft)} /></View></View>}>
+     <View testID="profile-project-picker" style={{ gap: 12 }}>
+       {!!notice && <Text accessibilityLiveRegion="polite" style={s.hint}>{notice}</Text>}
+-      {hiddenSelections > 0 && <Text style={s.hint}>{hiddenSelections} dự án đã chọn chưa đạt ở phiên bản hiện tại. Lựa chọn được giữ lại nhưng dự án sẽ không hiển thị công khai.</Text>}
++      {hiddenSelections > 0 && <Text style={s.hint}>{hiddenSelections} dự án đã lưu không còn thuộc danh sách có thể thêm. Bạn có thể bỏ chọn các dự án đó.</Text>}
+       {loading && <ActivityIndicator accessibilityLabel="Đang tải dự án" color={colors.primary} />}
+       {!!error && <View style={s.empty}><Text accessibilityRole="alert" style={s.error}>{error}</Text><HubAction compact title="Thử lại" onPress={() => { setLoading(true); setError(''); setAttempt(value => value + 1); }} /></View>}
+-      {!loading && !error && !list.length && <Text style={s.empty}>Chưa có dự án đạt thẩm định ở phiên bản hiện tại để thêm vào hồ sơ.</Text>}
++      {!loading && !error && !list.length && <Text style={s.empty}>Chưa có dự án đã hoàn thành để thêm vào hồ sơ.</Text>}
+       {!loading && !error && list.map((project, index) => {
+-        const selected = selectedIndex(project), checked = selected >= 0, disabled = !checked && draft.length >= limit;
++        const selected = selectedIndex(project), checked = selected >= 0;
++        const unavailable = !!project.projectId && !options.some(option => option.projectId === project.projectId);
++        const disabled = !checked && (unavailable || draft.length >= limit);
+         return <View key={project.projectId ?? `manual-${index}`} style={[s.card, checked && s.selected]}>
+           <Pressable accessibilityRole="checkbox" accessibilityLabel={project.title} accessibilityState={{ checked, disabled }} aria-checked={checked} disabled={disabled} onPress={() => toggle(project)} style={[s.project, disabled && { opacity: 0.5 }]}>
+             <ProjectCover url={project.coverUrl ?? null} title={project.title} height={width < 400 ? 54 : 60} hideTitle style={{ width: width < 400 ? 68 : 104, borderRadius: 7 }} />
+             <View style={s.copy}><Text numberOfLines={1} style={s.title}>{project.title}</Text>{!!project.description && <Text numberOfLines={1} style={s.description}>{project.description}</Text>}<View style={s.tags}>{project.technologies.slice(0, 3).map((tech, i) => <Text key={`${tech}-${i}`} style={s.tag}>{tech}</Text>)}{project.technologies.length > 3 && <Text style={s.tag}>+{project.technologies.length - 3}</Text>}</View></View>
+           </Pressable>
+-          {isVerifiedProject(project) && <View style={{ paddingHorizontal: 8, paddingBottom: 8, gap: 4 }}>
++          {unavailable && <Text style={[s.hint, { paddingHorizontal: 8, paddingBottom: 8 }]}>Dự án không còn trong danh sách có thể thêm. Có thể bỏ chọn.</Text>}
++          {!unavailable && isVerifiedProject(project) && <View style={{ paddingHorizontal: 8, paddingBottom: 8, gap: 4 }}>
+             <PortfolioProjectVerificationBadge project={project} />
+             <PortfolioProjectScore project={project} />
+             <PortfolioProjectVerifiedDate project={project} />
+diff --git a/src/components/profile/PortfolioProjectCard.tsx b/src/components/profile/PortfolioProjectCard.tsx
+index 80cbbd3..2792770 100644
+--- a/src/components/profile/PortfolioProjectCard.tsx
++++ b/src/components/profile/PortfolioProjectCard.tsx
+@@ -36,10 +36,10 @@ export function PortfolioProjectCard({ project, width, theme, thumbnail, testID,
+     accessory={<EditPhoto color={c.primary} right={8} bottom={8} size={28} entry={{ section: 'projects', item: project, label: `dự án ${project.title}` }} />}
+     independentFooter footerStyle={styles.footer} footer={<>
+       <ProjectVersionBadge version={project.version} legacy={historical && !!project.projectId} />
+-      <PortfolioProjectVerificationBadge project={project} reserveSpace={reserveVerificationSpace} />
+-      <PortfolioProjectScore project={project} />
+-      <PortfolioProjectVerifiedDate project={project} />
+-      <PortfolioProjectAssessor project={project} onOpen={thumbnail || editing ? undefined : userId => {
++      <PortfolioProjectVerificationBadge project={project} reserveSpace={reserveVerificationSpace} historical={historical} />
++      <PortfolioProjectScore project={project} historical={historical} />
++      <PortfolioProjectVerifiedDate project={project} historical={historical} />
++      <PortfolioProjectAssessor project={project} historical={historical} onOpen={thumbnail || editing ? undefined : userId => {
+       navigateAfterDismiss(() => router.push({ pathname: '/profile/view/[id]', params: { id: userId, source: 'portfolio-assessor' } }));
+       }} />
+       {!!project.personalContribution && <Text numberOfLines={2} style={styles.text}>{project.personalContribution}</Text>}
+diff --git a/src/components/profile/PortfolioProjectDetails.tsx b/src/components/profile/PortfolioProjectDetails.tsx
+index 4542f17..7b79ab0 100644
+--- a/src/components/profile/PortfolioProjectDetails.tsx
++++ b/src/components/profile/PortfolioProjectDetails.tsx
+@@ -1,4 +1,4 @@
+-import { isVerifiedPortfolioProject } from '@/utils/project-versions';
++import { isVerifiedPortfolioProject, versionLabel } from '@/utils/project-versions';
+ import { Image, Pressable, StyleSheet, Text, View, type TextProps } from 'react-native';
+ import { colors } from '@/constants/colors';
+ import type { PortfolioProject, PortfolioProjectVerification } from '@/types/portfolio';
+@@ -27,32 +27,36 @@ export function verifiedDate(verification?: PortfolioProjectVerification | null)
+   return formatVerificationDate(verification.verifiedAt === undefined ? verification.finalizedAt : verification.verifiedAt);
+ }
+ 
+-export function isVerifiedProject(project: PortfolioProject) {
++export function isVerifiedProject(project: PortfolioProject, historical = false) {
++  // An immutable pre-versioning submitted CV retains its recorded decision;
++  // never apply this exception to a live project or the selection list.
++  if (historical === true && project.projectId && !versionLabel(project.version) && !versionLabel(project.verification?.projectVersion))
++    return verificationStatus(project.verification) === 'verified';
+   return isVerifiedPortfolioProject(project);
+ }
+ 
+-export function PortfolioProjectVerifiedDate({ project }: { project: PortfolioProject }) {
+-  const date = isVerifiedProject(project) ? verifiedDate(project.verification) : null;
++export function PortfolioProjectVerifiedDate({ project, historical = false }: { project: PortfolioProject; historical?: boolean }) {
++  const date = isVerifiedProject(project, historical) ? verifiedDate(project.verification) : null;
+   return date ? <Text style={styles.assessor}>Ngày đạt thẩm định: {date}</Text> : null;
+ }
+ 
+-export function PortfolioProjectVerificationBadge({ project, reserveSpace = false }: { project: PortfolioProject; reserveSpace?: boolean }) {
+-  if (isVerifiedProject(project)) return <View style={styles.badge}>
++export function PortfolioProjectVerificationBadge({ project, reserveSpace = false, historical = false }: { project: PortfolioProject; reserveSpace?: boolean; historical?: boolean }) {
++  if (isVerifiedProject(project, historical)) return <View style={styles.badge}>
+     <Image source={require('@/assets/images/uninet-mark.png')} style={styles.mark} resizeMode="contain" accessible={false} />
+     <Text style={styles.verified}>Đạt thẩm định</Text>
+   </View>;
+   return reserveSpace ? <View aria-hidden style={styles.verifiedPlaceholder} /> : null;
+ }
+ 
+-export function PortfolioProjectScore({ project }: { project: PortfolioProject }) {
+-  if (!isVerifiedProject(project)) return null;
++export function PortfolioProjectScore({ project, historical = false }: { project: PortfolioProject; historical?: boolean }) {
++  if (!isVerifiedProject(project, historical)) return null;
+   const score = project.verification?.totalScore;
+   if (typeof score !== 'number' || !Number.isFinite(score)) return null;
+   return <Text style={styles.assessor}>Điểm thẩm định: {score.toLocaleString('vi-VN', { maximumFractionDigits: 4 })}/100</Text>;
+ }
+ 
+-export function PortfolioProjectAssessor({ project, onOpen }: { project: PortfolioProject; onOpen?: (userId: string) => void }) {
+-  if (!isVerifiedProject(project)) return null;
++export function PortfolioProjectAssessor({ project, onOpen, historical = false }: { project: PortfolioProject; onOpen?: (userId: string) => void; historical?: boolean }) {
++  if (!isVerifiedProject(project, historical)) return null;
+   const assessor = project.verification?.assessor;
+   const userId = assessor?.userId?.trim();
+   if (!assessor) return null;

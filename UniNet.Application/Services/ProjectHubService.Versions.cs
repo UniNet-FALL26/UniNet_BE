@@ -14,7 +14,8 @@ public sealed record ProjectVersionHistory(Guid ProjectId, int CurrentVersion, i
     int LegacyVerificationCount, ProjectVersionItem[] Items, int TotalVersions, int Page, int PageSize);
 public sealed record ProjectVersionChange(string Field, JsonNode? Before, JsonNode? After);
 public sealed record ProjectVersionComparison(Guid ProjectId, int Version, int? PreviousVersion,
-    AssignmentProjectResponse Project, DateTimeOffset? CapturedAt, ProjectVersionChange[] Changes);
+    AssignmentProjectResponse Project, DateTimeOffset? CapturedAt, ProjectVersionChange[] Changes,
+    bool ComparisonAvailable = true);
 
 public sealed partial class ProjectHubService
 {
@@ -35,14 +36,13 @@ public sealed partial class ProjectHubService
         var project = await HistoryProject(id, accountId, ct);
         page = Math.Max(page, 1); pageSize = Math.Clamp(pageSize, 1, 50);
         var cases = db.ProjectVerifications.AsNoTracking().Where(v => v.ProjectId == id);
-        var legacyCount = await cases.CountAsync(v => v.ProjectVersion == null, ct);
-        var versions = cases.Where(v => v.ProjectVersion != null).Select(v => v.ProjectVersion!.Value)
+        var versions = cases.Select(v => v.ProjectVersion ?? 1)
             .Union(db.Projects.Where(p => p.Id == id).Select(p => p.Version));
         var total = await versions.CountAsync(ct);
         var numbers = await versions.OrderByDescending(v => v)
             .Skip((int)Math.Min((long)(page-1)*pageSize, int.MaxValue)).Take(pageSize).ToArrayAsync(ct);
-        var attempts = await cases.Where(v => v.ProjectVersion.HasValue && numbers.Contains(v.ProjectVersion.Value))
-            .Select(v => new { v.Id, Version = v.ProjectVersion!.Value, v.Status, v.FinalizedAt,
+        var attempts = await cases.Where(v => numbers.Contains(v.ProjectVersion ?? 1))
+            .Select(v => new { v.Id, Version = v.ProjectVersion ?? 1, v.Status, v.FinalizedAt,
                 v.ProjectSnapshotCapturedAt, v.SubmittedAt, v.CreatedAt }).ToListAsync(ct);
         var grouped = attempts.ToLookup(v => v.Version);
         var selected = numbers.Select(number => new
@@ -52,13 +52,12 @@ public sealed partial class ProjectHubService
                 .OrderByDescending(v => v.SubmittedAt).ThenByDescending(v => v.CreatedAt).ThenBy(v => v.Id).FirstOrDefault(),
             Count = grouped[number].Count()
         }).ToArray();
-        var finalizedIds = selected.Where(v => v.Latest?.FinalizedAt != null).Select(v => v.Latest!.Id).ToArray();
+        var finalizedIds = selected.Where(v => v.Latest?.Status is ProjectVerificationStatus.Verified or ProjectVerificationStatus.Failed).Select(v => v.Latest!.Id).ToArray();
         var reports = await db.VerificationReports.AsNoTracking().Where(r => r.ProjectVerificationId.HasValue &&
             finalizedIds.Contains(r.ProjectVerificationId.Value))
             .Select(r => new { Id = r.ProjectVerificationId!.Value, r.AssessmentJson }).ToDictionaryAsync(r => r.Id, ct);
-        var latestVerified = await cases.Where(v => v.ProjectVersion != null && v.Status == ProjectVerificationStatus.Verified &&
-            v.FinalizedAt != null).MaxAsync(v => v.ProjectVersion, ct);
-        var result = new ProjectVersionHistory(id, project.Version, latestVerified, legacyCount, selected.Select(v =>
+        var latestVerified = await cases.Where(v => v.Status == ProjectVerificationStatus.Verified).MaxAsync(v => (int?)(v.ProjectVersion ?? 1), ct);
+        var result = new ProjectVersionHistory(id, project.Version, latestVerified, 0, selected.Select(v =>
         {
             var latest = v.Latest;
             var score = latest == null ? null : ProjectAssessmentPolicy.ReadResult(reports.GetValueOrDefault(latest.Id)?.AssessmentJson)?.TotalScore;
@@ -78,10 +77,16 @@ public sealed partial class ProjectHubService
             var current = await VerificationProjectVersions.Projects(db).AsNoTracking().SingleAsync(p => p.Id == id, ct);
             return (AssignmentMapping.ToProjectResponse(current, Map(current, current.CreatorId, null)), null);
         }
-        var old = await db.ProjectVerifications.AsNoTracking().Where(v => v.ProjectId == id && v.ProjectVersion == version &&
-            v.FinalizedAt != null && (v.Status == ProjectVerificationStatus.Verified || v.Status == ProjectVerificationStatus.Failed) &&
-            v.ProjectSnapshotJson != null).OrderByDescending(v => v.FinalizedAt).ThenByDescending(v => v.SubmittedAt).ThenBy(v => v.Id)
-            .Select(v => new { v.ProjectSnapshotJson, v.ProjectSnapshotCapturedAt }).FirstOrDefaultAsync(ct);
+        var candidates = db.ProjectVerifications.AsNoTracking().Where(v => v.ProjectId == id && (v.ProjectVersion ?? 1) == version &&
+            (v.Status == ProjectVerificationStatus.Verified || v.Status == ProjectVerificationStatus.Failed) &&
+            v.ProjectSnapshotJson != null);
+        // PostgreSQL sorts/limits in SQL; SQLite's DateTimeOffset ordering is
+        // unsupported without a converter (e.g. in-memory regression fixtures).
+        var old = !db.Database.IsNpgsql()
+            ? (await candidates.Select(v => new { v.Id, v.FinalizedAt, v.SubmittedAt, v.ProjectSnapshotJson, v.ProjectSnapshotCapturedAt }).ToListAsync(ct))
+                .OrderByDescending(v => v.FinalizedAt ?? v.SubmittedAt).ThenByDescending(v => v.SubmittedAt).ThenBy(v => v.Id).FirstOrDefault()
+            : await candidates.OrderByDescending(v => v.FinalizedAt ?? v.SubmittedAt).ThenByDescending(v => v.SubmittedAt).ThenBy(v => v.Id)
+                .Select(v => new { v.Id, v.FinalizedAt, v.SubmittedAt, v.ProjectSnapshotJson, v.ProjectSnapshotCapturedAt }).FirstOrDefaultAsync(ct);
         if (old == null) throw new ProjectException("PROJECT_VERSION_NOT_FOUND", "No reliable snapshot exists for this version.", 404);
         var snapshot = JsonSerializer.Deserialize<AssignmentProjectResponse>(old.ProjectSnapshotJson!);
         return (snapshot ?? throw new ProjectException("PROJECT_VERSION_NOT_FOUND", "Snapshot is unavailable.", 404), old.ProjectSnapshotCapturedAt);
@@ -118,14 +123,24 @@ public sealed partial class ProjectHubService
             throw new ProjectException("PROJECT_VERSION_NOT_FOUND", "Project version not found.", 404);
         var (content, capturedAt) = await VersionContent(id, version, project.Version, ct);
         var changes = Array.Empty<ProjectVersionChange>();
+        var comparisonAvailable = true;
         if (version > 1)
         {
-            var (previous, _) = await VersionContent(id, version - 1, project.Version, ct);
-            var before = Comparable(previous); var after = Comparable(content);
-            changes = after.Where(f => !JsonNode.DeepEquals(before[f.Key], f.Value))
-                .Select(f => new ProjectVersionChange(f.Key, before[f.Key], f.Value)).ToArray();
+            try
+            {
+                var (previous, _) = await VersionContent(id, version - 1, project.Version, ct);
+                var before = Comparable(previous); var after = Comparable(content);
+                changes = after.Where(f => !JsonNode.DeepEquals(before[f.Key], f.Value))
+                    .Select(f => new ProjectVersionChange(f.Key, before[f.Key], f.Value)).ToArray();
+            }
+            catch (ProjectException ex) when (ex.Code == "PROJECT_VERSION_NOT_FOUND")
+            {
+                // The selected release still exists, but no reliable old snapshot
+                // is available. Return its content without claiming no changes.
+                comparisonAvailable = false;
+            }
         }
         await tx.CommitAsync(ct);
-        return new(id, version, version > 1 ? version - 1 : null, content, capturedAt, changes);
+        return new(id, version, version > 1 ? version - 1 : null, content, capturedAt, changes, comparisonAvailable);
     }
 }

@@ -14,7 +14,7 @@ public static class ProjectVerificationMapping
         verification.CreatedAt, verification.UpdatedAt,
         verification.BookingStatus == VerificationBookingStatus.Held && verification.ReservedUntil <= DateTimeOffset.UtcNow
             ? VerificationBookingStatus.Expired : verification.BookingStatus,
-        verification.ReservationId, verification.ReservedUntil, verification.BookingConfirmedAt, verification.AssignmentEligibleAt, MeetingReminder(verification), verification.ProjectVersion);
+        verification.ReservationId, verification.ReservedUntil, verification.BookingConfirmedAt, verification.AssignmentEligibleAt, MeetingReminder(verification), verification.ProjectVersion ?? 1);
 
     private static VerificationMeetingReminder? MeetingReminder(ProjectVerification verification) =>
         verification.Status == ProjectVerificationStatus.Pending &&

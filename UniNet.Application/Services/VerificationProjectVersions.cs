@@ -70,8 +70,8 @@ internal static class VerificationProjectVersions
                 IsChanged(e, nameof(ProjectMember.Role), nameof(ProjectMember.Status), nameof(ProjectMember.PositionId), nameof(ProjectMember.LeftAt)));
         if (!relevantChange) return;
         await PrepareEditAsync(db, project.Id, ct);
-        if (await db.ProjectVerifications.AnyAsync(v => v.ProjectId == project.Id && v.ProjectVersion == project.Version &&
-            v.FinalizedAt != null && (v.Status == ProjectVerificationStatus.Verified || v.Status == ProjectVerificationStatus.Failed), ct))
+        if (await db.ProjectVerifications.AnyAsync(v => v.ProjectId == project.Id && (v.ProjectVersion ?? 1) == project.Version &&
+            (v.Status == ProjectVerificationStatus.Verified || v.Status == ProjectVerificationStatus.Failed), ct))
             project.Version = checked(project.Version + 1);
     }
 }
