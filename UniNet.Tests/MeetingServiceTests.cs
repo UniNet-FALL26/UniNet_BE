@@ -171,6 +171,47 @@ public sealed partial class ProjectVerificationTests
     }
 
     [Fact]
+    public async Task ReportDeadlineAndReminderAreVisibleInAdminDetailAndAssessorAssignment()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var data = await PrepareMeetingAsync(f);
+        f.Other.Role = AccountRole.Admin;
+        await f.Db.SaveChangesAsync();
+        var stored = await f.Db.ProjectVerifications.SingleAsync();
+        var admin = new AdminProjectVerificationService(f.Db);
+        var assignments = new AssignmentService(f.Db);
+        var estimated = (await admin.GetDetailAsync(stored.Id, f.Other.Id)).Detail;
+        Assert.Equal(stored.ScheduledEndAt!.Value.AddHours(48), estimated.ReportDueAt);
+        Assert.True(estimated.ReportDueAtIsEstimated);
+        Assert.Null(estimated.ReportReminder);
+        Assert.True(Assert.Single(estimated.Assignments).ReportDueAtIsEstimated);
+        Assert.True(Assert.Single((await assignments.GetMyAssignmentsAsync(data.Staff.AccountId)).Assignments).ReportDueAtIsEstimated);
+        await data.Service.GetOrCreateRoomAsync(data.Assignment, data.Staff.AccountId);
+        await data.Service.StartAsync(data.Assignment, data.Staff.AccountId);
+        var end = await data.Service.EndAsync(data.Assignment, data.Staff.AccountId);
+        var due = end.MeetingEndAt!.Value.AddHours(48);
+        var detail = (await admin.GetDetailAsync(stored.Id, f.Other.Id)).Detail;
+        Assert.Equal(due, detail.ReportDueAt);
+        Assert.False(detail.ReportDueAtIsEstimated);
+        Assert.Equal(due.AddHours(-24), detail.ReportReminder!.RemindAt);
+        Assert.Equal(due, detail.ReportReminder.DueAt);
+        Assert.False(detail.ReportReminder.IsOverdue);
+        var assignment = Assert.Single(detail.Assignments);
+        Assert.Equal(data.Staff.FullName, assignment.AssignedToFullName);
+        Assert.Equal(due, assignment.ReportDueAt);
+        Assert.Equal(detail.ReportReminder, assignment.ReportReminder);
+        var assessor = Assert.Single((await assignments.GetMyAssignmentsAsync(data.Staff.AccountId)).Assignments);
+        Assert.Equal(due, assessor.ReportDueAt);
+        Assert.Equal(detail.ReportReminder, assessor.ReportReminder);
+        Assert.Empty((await admin.ListAsync(f.Other.Id, overdue: true)).Verifications);
+        await new ReportService(f.Db).SubmitAsync(data.Staff.AccountId, FinalReport(data.Assignment));
+        detail = (await admin.GetDetailAsync(stored.Id, f.Other.Id)).Detail;
+        Assert.Equal(due, detail.ReportDueAt);
+        Assert.Null(detail.ReportReminder);
+        Assert.Null(Assert.Single(detail.Assignments).ReportReminder);
+    }
+
+    [Fact]
     public async Task MeetingRejectsUnrelatedAccountsLeaderLifecycleAndLegacyAdminLifecycle()
     {
         await using var f = await Fixture.CreateAsync();

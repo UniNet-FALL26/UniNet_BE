@@ -94,11 +94,15 @@ public sealed class AdminProjectVerificationService(UniNetDbContext db, IConfigu
         if (overdue)
         {
             var now = DateTimeOffset.UtcNow;
+            var reportCutoff = now.AddHours(-VerificationReportDeadlines.ReportHours);
             query = query.Where(v => v.Status == ProjectVerificationStatus.Pending && v.FinalizedAt == null &&
                 ((v.ScheduledEndAt < now && v.MeetingEndAt == null) ||
                  v.Assignments.Any(a => a.CompletedAt == null && a.ReplacedAt == null &&
                      (a.Status == VerificationAssignmentStatus.Assigned || a.Status == VerificationAssignmentStatus.Overdue) &&
-                     (a.Status == VerificationAssignmentStatus.Overdue || a.AssignmentDueAt < now || a.ReportDueAt < now))));
+                     a.Report == null && (a.Status == VerificationAssignmentStatus.Overdue ||
+                     (v.MeetingEndAt == null && a.AssignmentDueAt < now) ||
+                     (a.ReportDueAt != null && a.ReportDueAt <= now) ||
+                     (a.ReportDueAt == null && v.MeetingEndAt <= reportCutoff && a.AssignedAt <= reportCutoff)))));
         }
         page = Math.Max(1, page); pageSize = Math.Clamp(pageSize, 1, 100);
         var total = await query.CountAsync(ct);
@@ -116,9 +120,12 @@ public sealed class AdminProjectVerificationService(UniNetDbContext db, IConfigu
             .AsSplitQuery();
         if (includeProjectTeam)
             query = query
-                .Include(v => v.Project)
-                .Include(v => v.Project).ThenInclude(p => p.Members.Where(m => m.Status == ProjectMemberStatus.Active))
-                .ThenInclude(m => m.User);
+                .Include(v => v.Project).ThenInclude(p => p.Specialization)
+                .Include(v => v.Project).ThenInclude(p => p.Details)
+                .Include(v => v.Project).ThenInclude(p => p.Recruitment)
+                .Include(v => v.Project).ThenInclude(p => p.Members).ThenInclude(m => m.User)
+                .Include(v => v.Assignments).ThenInclude(a => a.AssignedToUser)
+                .Include(v => v.Assignments).ThenInclude(a => a.ReplacedBy);
 
         return await query.FirstOrDefaultAsync(v => v.Id == id, ct)
             ?? throw Error("VERIFICATION_NOT_FOUND", "Verification not found.", 404);
@@ -128,17 +135,21 @@ public sealed class AdminProjectVerificationService(UniNetDbContext db, IConfigu
     {
         await AuthorizeAsync(accountId, ct);
         var verification = await LoadAsync(id, ct, includeProjectTeam: true);
-        var detail = ProjectVerificationMapping.ToDetailResponse(verification);
-        var project = detail.Project with
+        // Never merge current skills/members into the originally assessed snapshot.
+        // Legacy cases without a snapshot may read full current data, clearly identified as such.
+        var snapshot = VerificationProjectVersions.Read(verification);
+        var currentVersion = verification.Project.Version;
+        AssignmentProjectResponse? currentProject = null;
+        if (snapshot == null || (verification.ProjectVersion ?? 1) != currentVersion)
         {
-            Skills = verification.Project.ProjectSkills.OrderBy(s => s.Skill.Name).ThenBy(s => s.SkillId)
-                .Select(s => new ProjectSkillInfo(s.SkillId, s.Skill.Name,
-                    s.Skill.Category?.ToString() ?? string.Empty, s.Skill.IconUrl, null)).ToList(),
-            Members = verification.Project.Members.OrderBy(m => m.JoinedAt).ThenBy(m => m.UserId)
-                .Select(m => new ProjectMemberInfo(m.UserId, m.User.FullName, m.User.Nickname,
-                    m.User.AvatarUrl, m.Role, m.Status, m.JoinedAt)).ToList()
-        };
-        return new(detail with { Project = project });
+            var hub = ProjectHubService.Map(verification.Project, verification.Project.CreatorId, null);
+            var enriched = await ProjectHubService.WithUploadMetadata(db, [hub], ct);
+            currentProject = AssignmentMapping.ToProjectResponse(verification.Project, enriched[0]);
+        }
+        var detail = ProjectVerificationMapping.ToDetailResponse(verification, currentProject);
+        if (snapshot == null) detail = detail with { ProjectSnapshotCapturedAt = null };
+        return new(detail, snapshot == null ? "CurrentProject" : "Snapshot", currentVersion,
+            snapshot == null ? null : currentProject);
     }
 
     public async Task<List<VerificationReportResponse>> GetReportsAsync(Guid id, Guid accountId, CancellationToken ct = default)

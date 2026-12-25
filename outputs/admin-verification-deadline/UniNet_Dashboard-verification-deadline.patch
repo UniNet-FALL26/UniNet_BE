@@ -1,0 +1,169 @@
+diff --git a/src/types/admin-project-verifications.ts b/src/types/admin-project-verifications.ts
+index 0a1afa0..5da3db2 100644
+--- a/src/types/admin-project-verifications.ts
++++ b/src/types/admin-project-verifications.ts
+@@ -345,7 +345,11 @@ export interface VerificationReportResponse {
+ 
+ // 5. Assignment Types
+ 
++export interface VerificationReportReminder { assignmentId: string; remindAt: string; dueAt: string; isOverdue: boolean; }
++
+ export interface VerificationAssignmentResponse {
++  reportDueAtIsEstimated?: boolean;
++  reportReminder?: VerificationReportReminder | null;
+   id: string;
+   assignedToUserId: string;
+   status: VerificationAssignmentStatus;
+@@ -604,12 +608,24 @@ export interface ProjectDetailAttachment {
+ }
+ 
+ export interface ProjectDetailsData {
++  description?: string | null;
++  features?: string[];
++  startDate?: string | null;
++  actualEndDate?: string | null;
++  completedAt?: string | null;
++  links?: { label: string; url: string }[];
++  results?: { problem?: string; solution?: string; objectives?: string[]; achievements?: string[]; expectedProduct?: string; expectedValue?: string; expectedGrowth?: string };
+   documents?: ProjectDetailAttachment[] | null;
+   media?: ProjectDetailAttachment[] | null;
+   [key: string]: unknown;
+ }
+ 
+ export interface VerificationProjectResponse {
++  logoUrl?: string | null;
++  technologies?: string[];
++  createdAt?: string | null;
++  updatedAt?: string | null;
++  recruitment?: { description?: string; deadline?: string; positions?: { id: string; name: string; quantity: number; jobDescription: string; technologies?: string[]; skills?: string[]; requirements?: string[]; benefits?: string[] }[] } | null;
+   id: string;
+   title: string;
+   projectField: string;
+@@ -638,6 +654,7 @@ export interface VerificationFinalResultResponse {
+ }
+ 
+ export interface ProjectVerificationResponse {
++  projectVersion?: number | null;
+   id: string;
+   projectId: string;
+   projectTitle: string;
+@@ -663,6 +680,13 @@ export interface ProjectVerificationsResponse {
+ }
+ 
+ export interface ProjectVerificationDetailResponse {
++  reportDueAt?: string | null;
++  reportDueAtIsEstimated?: boolean;
++  reportReminder?: VerificationReportReminder | null;
++  projectSnapshotCapturedAt?: string | null;
++  projectDataSource?: 'Snapshot' | 'CurrentProject' | null;
++  currentProjectVersion?: number | null;
++  currentProject?: VerificationProjectResponse | null;
+   verification: ProjectVerificationResponse;
+   project: VerificationProjectResponse;
+   packageId: string;
+@@ -678,6 +702,9 @@ export interface ProjectVerificationDetailResponse {
+ }
+ 
+ export interface AdminVerificationDetailResponse {
++  projectDataSource?: ProjectVerificationDetailResponse["projectDataSource"];
++  currentProjectVersion?: number | null;
++  currentProject?: VerificationProjectResponse | null;
+   detail: ProjectVerificationDetailResponse;
+ }
+ 
+diff --git a/src/services/admin-project-verifications.service.ts b/src/services/admin-project-verifications.service.ts
+index 82e4b4c..9960236 100644
+--- a/src/services/admin-project-verifications.service.ts
++++ b/src/services/admin-project-verifications.service.ts
+@@ -84,7 +84,7 @@ export const adminProjectVerificationsService = {
+       `/admin/project-verifications/${verificationId}`,
+       { signal }
+     );
+-    return response.data.detail;
++    return { ...response.data.detail, projectDataSource: response.data.projectDataSource, currentProjectVersion: response.data.currentProjectVersion, currentProject: response.data.currentProject };
+   },
+ 
+   /**
+diff --git a/src/pages/admin/ProjectVerificationDetailPage.tsx b/src/pages/admin/ProjectVerificationDetailPage.tsx
+index 1541638..d872b01 100644
+--- a/src/pages/admin/ProjectVerificationDetailPage.tsx
++++ b/src/pages/admin/ProjectVerificationDetailPage.tsx
+@@ -24,6 +24,7 @@ import { adminProjectVerificationsService } from '../../services/admin-project-v
+ import { adminAssignmentsService } from '../../services/admin-assignments.service';
+ import type {
+   ProjectVerificationDetailResponse,
++  VerificationProjectResponse,
+   VerificationAssignmentResponse,
+   SuitableAssessorSpecialization,
+   VerificationPaymentResponse,
+@@ -652,6 +653,16 @@ export const ProjectVerificationDetailPage: React.FC = () => {
+         </div>
+       </div>
+ 
++      <div className="bg-white rounded-xl border border-slate-200 p-4 mt-4" aria-label="Hạn nộp báo cáo">
++        <p className="text-xs text-slate-500">{detail.reportDueAtIsEstimated ? 'Hạn nộp báo cáo (dự kiến)' : 'Hạn nộp báo cáo'}</p>
++        <p className="font-semibold text-slate-800">{detail.reportDueAt ? formatDate(detail.reportDueAt) : 'Chưa xác định'}</p>
++        {detail.reportDueAtIsEstimated && <p className="text-xs text-slate-500">Hạn chính thức được xác định khi kết thúc buổi thẩm định.</p>}
++        {detail.reportReminder && Date.now() >= Date.parse(detail.reportReminder.remindAt) && (
++          <p role="status" className={Date.now() >= Date.parse(detail.reportReminder.dueAt) ? 'text-red-700 mt-2 text-sm' : 'text-amber-700 mt-2 text-sm'}>
++            {Date.now() >= Date.parse(detail.reportReminder.dueAt) ? 'Đã quá hạn nộp báo cáo' : 'Sắp đến hạn nộp báo cáo (trong 24 giờ)'}
++          </p>
++        )}
++      </div>
+       {/* Tabs navigation */}
+       <div className="flex border-b border-slate-200 gap-1 bg-white px-4 pt-2 rounded-t-xl border-t border-x overflow-x-auto">
+         <button
+@@ -860,6 +871,19 @@ export const ProjectVerificationDetailPage: React.FC = () => {
+               </div>
+             </div>
+ 
++            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-4">
++              <h3 className="text-sm font-bold text-slate-800">Nội dung hồ sơ dự án {verification.projectVersion ? 'v' + verification.projectVersion + '.0' : ''}</h3>
++              <p className="text-xs text-slate-500">{detail.projectDataSource === 'Snapshot' ? 'Bản chụp lúc gửi thẩm định' : detail.projectDataSource === 'CurrentProject' ? 'Dữ liệu hiện tại — không có bản chụp hồ sơ cũ' : ''}{detail.projectSnapshotCapturedAt ? ' · ' + formatDate(detail.projectSnapshotCapturedAt) : ''}</p>
++              <ProjectDossierDetails project={project} />
++            </div>
++            {detail.currentProject && <details className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
++              <summary className="font-semibold cursor-pointer">Dự án hiện tại v{detail.currentProjectVersion}.0 (khác hồ sơ thẩm định)</summary>
++              <div className="mt-4 space-y-3"><h4 className="font-semibold">{detail.currentProject.title}</h4><p>{detail.currentProject.description}</p>
++              <p>Chuyên ngành: {detail.currentProject.specialization?.name || 'Chưa xác định'}</p>
++              <p>Kỹ năng: {detail.currentProject.skills?.map(x => x.skillName).join(', ') || 'Chưa có'}</p>
++              <p>Thành viên: {detail.currentProject.members?.map(x => x.fullName + ' (' + x.role + ')').join(', ') || 'Chưa có'}</p>
++              <ProjectDossierDetails project={detail.currentProject} /></div>
++            </details>}
+             {/* Project Skills Section */}
+             <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 space-y-3">
+               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+@@ -1434,3 +1458,33 @@ export const ProjectVerificationDetailPage: React.FC = () => {
+     </div>
+   );
+ };
++
++function ProjectDossierDetails({ project }: { project: VerificationProjectResponse }) {
++  const d = project.details;
++  const r = d?.results;
++  const fields: [string, string | string[] | null | undefined][] = [
++    ['Mô tả chi tiết', d?.description], ['Ngày bắt đầu', d?.startDate], ['Ngày kết thúc', d?.actualEndDate],
++    ['Tính năng', d?.features], ['Công nghệ', project.technologies], ['Vấn đề', r?.problem], ['Giải pháp', r?.solution],
++    ['Mục tiêu', r?.objectives], ['Kết quả đạt được', r?.achievements], ['Sản phẩm dự kiến', r?.expectedProduct],
++    ['Giá trị', r?.expectedValue], ['Hướng phát triển', r?.expectedGrowth],
++  ];
++  const safeUrl = (url?: string | null) => { try { const u = new URL(url || ''); return ['http:', 'https:'].includes(u.protocol) ? u.href : undefined; } catch { return undefined; } };
++  const links = [
++    ...(d?.documents || []).map(x => ({ name: x.name, url: x.url, kind: 'Tài liệu' })),
++    ...(d?.media || []).map(x => ({ name: x.name, url: x.url, kind: 'Hình ảnh / Video' })),
++    ...(d?.links || []).map(x => ({ name: x.label, url: x.url, kind: 'Liên kết' })),
++  ];
++  return <div className="space-y-4 text-sm">
++    {safeUrl(project.logoUrl) && <img src={safeUrl(project.logoUrl)} alt="Logo dự án" className="max-h-28 max-w-full object-contain rounded" />}
++    {fields.filter(([,v]) => Array.isArray(v) ? v.length > 0 : !!v).map(([label, v]) => <div key={label}>
++      <p className="text-xs font-semibold text-slate-500">{label}</p>
++      {Array.isArray(v) ? <ul className="list-disc pl-5">{v.map((x,i) => <li key={i}>{x}</li>)}</ul> : <p className="whitespace-pre-wrap break-words">{v}</p>}
++    </div>)}
++    {links.length > 0 && <div><p className="font-semibold">Tài liệu và minh chứng</p><ul className="space-y-2 mt-2">
++      {links.map((x,i) => <li key={i}>{x.kind}: {safeUrl(x.url) ? <a className="text-blue-700 underline break-words" href={safeUrl(x.url)} target="_blank" rel="noopener noreferrer">{x.name || x.url}</a> : x.name}</li>)}
++    </ul></div>}
++    {project.recruitment && <div><p className="font-semibold">Thông tin tuyển thành viên</p><p>{project.recruitment.description}</p>
++      {project.recruitment.positions?.map(p => <div key={p.id} className="mt-2 border-t pt-2"><p className="font-medium">{p.name} · {p.quantity} vị trí</p><p>{p.jobDescription}</p><p>{p.technologies?.join(', ')}</p><p>{p.skills?.join(', ')}</p><p>{p.requirements?.join('; ')}</p><p>{p.benefits?.join('; ')}</p></div>)}
++    </div>}
++  </div>;
++}

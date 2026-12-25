@@ -117,13 +117,15 @@ public sealed class VerificationDeadlineTasks(UniNetDbContext db, ILogger<Verifi
 
     public async Task MarkOverdueAndEscalateAsync(DateTimeOffset now, CancellationToken ct)
     {
-        var meetingCutoff = now.AddHours(-48);
+        var meetingCutoff = now.AddHours(-VerificationReportDeadlines.ReportHours);
         var reminderCutoff = now.AddHours(-24);
         var ids = await db.VerificationAssignments.AsNoTracking().Where(a => a.ProjectVerification.Status == ProjectVerificationStatus.Pending &&
             a.ProjectVerification.FinalizedAt == null && a.Report == null && a.ReplacedAt == null && a.CompletedAt == null &&
             (a.Status == VerificationAssignmentStatus.Assigned || a.Status == VerificationAssignmentStatus.Overdue) &&
             !db.VerificationAssignments.Any(old => old.CancelledReason == null && old.ReplacedBy != null && old.ReplacedBy.Id == a.Id) &&
-            ((a.OverdueMarkedAt == null && a.ProjectVerification.MeetingEndAt <= meetingCutoff) || a.OverdueMarkedAt <= reminderCutoff))
+            ((a.OverdueMarkedAt == null && ((a.ReportDueAt != null && a.ReportDueAt <= now) ||
+                (a.ReportDueAt == null && a.ProjectVerification.MeetingEndAt <= meetingCutoff && a.AssignedAt <= meetingCutoff))) ||
+                a.OverdueMarkedAt <= reminderCutoff))
             .OrderBy(a => a.AssignedAt).Select(a => a.Id).Take(100).ToListAsync(ct);
         foreach (var id in ids) await MarkOverdueOrReplaceAsync(id, now, ct);
     }
@@ -139,8 +141,9 @@ public sealed class VerificationDeadlineTasks(UniNetDbContext db, ILogger<Verifi
         if (v.Status != ProjectVerificationStatus.Pending || v.FinalizedAt != null || a.Report != null || a.ReplacedAt != null ||
             a.CompletedAt != null || a.Status is not (VerificationAssignmentStatus.Assigned or VerificationAssignmentStatus.Overdue) ||
             await db.VerificationAssignments.AnyAsync(old => old.CancelledReason == null && old.ReplacedBy != null && old.ReplacedBy.Id == a.Id, ct)) return;
-        if (v.MeetingEndAt == null || v.MeetingEndAt > now.AddHours(-48)) return;
-        a.ReportDueAt = v.MeetingEndAt.Value.AddHours(48);
+        var deadline = VerificationReportDeadlines.ForAssignment(a, now);
+        if (deadline.IsEstimated || deadline.DueAt == null || deadline.DueAt > now) return;
+        a.ReportDueAt = deadline.DueAt;
         if (a.OverdueMarkedAt == null)
         {
             a.Status = VerificationAssignmentStatus.Overdue; a.OverdueMarkedAt = now;

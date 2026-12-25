@@ -23,6 +23,8 @@ public record AssignmentResponse(Guid Id, Guid ProjectVerificationId, Guid Assig
     public Guid? ReportId { get; init; }
     public ProjectVerificationStatus? Outcome { get; init; }
     public decimal? TotalScore { get; init; }
+    public bool ReportDueAtIsEstimated { get; init; }
+    public VerificationReportReminder? ReportReminder { get; init; }
 }
 public record AssignmentProjectResponse(Guid Id, string Title, string ProjectField, string Description,
     ProjectStatus Status, Guid? LeaderId, List<ProjectSkillInfo> Skills, List<ProjectMemberInfo> Members,
