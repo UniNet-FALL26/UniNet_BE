@@ -43,21 +43,65 @@ public sealed partial class ProjectVerificationTests
         Assert.Equal(id, Assert.Single((await service.ListAsync(f.Other.Id, pendingAssignment: true)).Verifications).Id);
         Assert.Empty((await service.ListAsync(f.Other.Id, overdue: true)).Verifications);
         var verification = await f.Db.ProjectVerifications.SingleAsync();
+        // Legacy dossier: Admin must be able to read the complete live project
+        // without fabricating a historical snapshot.
+        verification.ProjectSnapshotJson = null;
+        verification.ProjectSnapshotCapturedAt = null;
         verification.ScheduledStartAt = DateTimeOffset.UtcNow.AddHours(-2);
         verification.ScheduledEndAt = DateTimeOffset.UtcNow.AddHours(-1);
         var project = await f.Db.Projects.SingleAsync(p => p.Id == verification.ProjectId);
         var skill = new Skill { Name = "C#" };
         f.Db.Skills.Add(skill);
         project.ProjectSkills = [new ProjectTechnology { Skill = skill }];
+        project.LogoUrl = "https://files.example.test/logo.png";
+        project.Details = new() { Description = "Detailed implementation", Features = "[\"Search\"]",
+            Documents = "[{\"url\":\"https://files.example.test/spec.pdf\",\"name\":\"Spec\",\"type\":\"document\"}]",
+            Media = "[{\"url\":\"https://files.example.test/demo.mp4\",\"name\":\"Demo\",\"type\":\"video\"}]" };
         f.Db.Add(new ProjectMember { ProjectId = project.Id, UserId = f.Other.Profile!.Id,
             Role = "Developer", Status = ProjectMemberStatus.Active });
         await f.Db.SaveChangesAsync();
         Assert.Equal(id, Assert.Single((await service.ListAsync(f.Other.Id, overdue: true)).Verifications).Id);
-        var detail = (await service.GetDetailAsync(id, f.Other.Id)).Detail;
+        var response = await service.GetDetailAsync(id, f.Other.Id);
+        var detail = response.Detail;
+        Assert.Equal("CurrentProject", response.ProjectDataSource);
+        Assert.Null(detail.ProjectSnapshotCapturedAt);
         Assert.Equal(project.Description, detail.Project.Description);
         Assert.Equal(project.ProjectField, detail.Project.ProjectField);
         Assert.Equal(skill.Id, Assert.Single(detail.Project.Skills!).SkillId);
         Assert.Equal(f.Other.Profile.Id, Assert.Single(detail.Project.Members!).UserId);
+        Assert.Equal(project.LogoUrl, detail.Project.LogoUrl);
+        Assert.Equal("Detailed implementation", detail.Project.Details!.Description);
+        Assert.Equal("Search", Assert.Single(detail.Project.Details.Features));
+        Assert.Equal("Spec", Assert.Single(detail.Project.Details.Documents).Name);
+        Assert.Equal("Demo", Assert.Single(detail.Project.Details.Media).Name);
+        Assert.Equal(project.SpecializationId, detail.Project.Specialization!.Id);
+    }
+
+    [Fact]
+    public async Task AdminProjectSnapshotRemainsPinnedAndCurrentVersionIsSeparate()
+    {
+        await using var f = await Fixture.CreateAsync();
+        f.Other.Role = AccountRole.Admin;
+        f.Project.Details = new() { Description = "Original implementation", Documents = "[{\"url\":\"https://files.example.test/original.pdf\",\"name\":\"Original\",\"type\":\"document\"}]" };
+        f.Project.Technologies = "[\"C#\"]";
+        await f.Db.SaveChangesAsync();
+        var verification = (await f.CreateVerificationAsync()).Verification;
+        f.Project.Title = "Revised project";
+        f.Project.Version = 2;
+        f.Project.Technologies = "[\"Docker\"]";
+        f.Project.Details.Description = "Revised implementation";
+        await f.Db.SaveChangesAsync();
+        var response = await new AdminProjectVerificationService(f.Db).GetDetailAsync(verification.Id, f.Other.Id);
+        Assert.Equal("Snapshot", response.ProjectDataSource);
+        Assert.Equal(1, response.Detail.Verification.ProjectVersion);
+        Assert.Equal("Original implementation", response.Detail.Project.Details!.Description);
+        Assert.Equal("Original", Assert.Single(response.Detail.Project.Details.Documents).Name);
+        Assert.Equal("C#", Assert.Single(response.Detail.Project.Technologies!));
+        Assert.NotNull(response.Detail.ProjectSnapshotCapturedAt);
+        Assert.Equal(2, response.CurrentProjectVersion);
+        Assert.Equal("Revised project", response.CurrentProject!.Title);
+        Assert.Equal("Docker", Assert.Single(response.CurrentProject.Technologies!));
+        Assert.Equal("Revised implementation", response.CurrentProject.Details!.Description);
     }
 
     [Fact]

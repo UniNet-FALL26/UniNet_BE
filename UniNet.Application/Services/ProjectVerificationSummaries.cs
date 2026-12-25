@@ -12,18 +12,17 @@ internal static class ProjectVerificationSummaries
         if (projectIds.Length == 0) return new();
 
         // Only load summary fields, not project snapshots, meeting details or drafts.
-        var query = db.ProjectVerifications.AsNoTracking().Where(v => projectIds.Contains(v.ProjectId) && v.ProjectVersion == v.Project.Version && v.Status != ProjectVerificationStatus.Cancelled);
-        if (finalizedOnly) query = query.Where(v => v.FinalizedAt != null);
+        var query = db.ProjectVerifications.AsNoTracking().Where(v => projectIds.Contains(v.ProjectId) && (v.ProjectVersion ?? 1) == v.Project.Version && v.Status != ProjectVerificationStatus.Cancelled);
+        if (finalizedOnly) query = query.Where(v => v.Status == ProjectVerificationStatus.Verified || v.Status == ProjectVerificationStatus.Failed);
         var attempts = await query.Select(v => new
         {
-            v.Id, v.ProjectId, v.ProjectVersion, v.Status, v.FinalizedAt, v.FinalizedByUserId, v.CreatedAt, v.SubmittedAt
+            v.Id, v.ProjectId, ProjectVersion = v.ProjectVersion ?? 1, v.Status, v.FinalizedAt, v.FinalizedByUserId, v.CreatedAt, v.SubmittedAt
         }).ToListAsync(ct);
         var latest = attempts.GroupBy(v => v.ProjectId).Select(g => finalizedOnly
-            ? g.OrderByDescending(v => v.FinalizedAt).ThenByDescending(v => v.CreatedAt).ThenBy(v => v.Id).First()
+            ? g.OrderByDescending(v => v.FinalizedAt ?? v.SubmittedAt).ThenByDescending(v => v.CreatedAt).ThenBy(v => v.Id).First()
             : g.OrderByDescending(v => v.SubmittedAt).ThenByDescending(v => v.CreatedAt).ThenByDescending(v => v.Id).First())
             .ToArray();
-        var finalizedIds = latest.Where(v => v.FinalizedAt != null &&
-            (v.Status == ProjectVerificationStatus.Verified || v.Status == ProjectVerificationStatus.Failed))
+        var finalizedIds = latest.Where(v => v.Status == ProjectVerificationStatus.Verified || v.Status == ProjectVerificationStatus.Failed)
             .Select(v => v.Id).ToArray();
         if (finalizedIds.Length == 0)
             return latest.ToDictionary(v => v.ProjectId,

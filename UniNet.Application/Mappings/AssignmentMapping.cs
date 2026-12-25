@@ -5,12 +5,22 @@ namespace UniNet.Application;
 
 public static class AssignmentMapping
 {
-    public static AssignmentResponse ToResponse(VerificationAssignment a) => new(a.Id,
+    public static AssignmentResponse ToResponse(VerificationAssignment a) => WithDeadline(new(a.Id,
         a.ProjectVerificationId, a.AssignedToUserId, a.AdminId, a.Status, a.AssignedAt,
         a.AssignmentDueAt, a.ReportDueAt, a.ReplacedAt, a.ReplacementReason, a.ReplacedBy?.Id,
         a.CreatedAt, a.UpdatedAt, a.ProjectVerification.ScheduledStartAt,
         a.ProjectVerification.ScheduledEndAt, a.ProjectVerification.MeetingStartAt,
-        a.ProjectVerification.MeetingEndAt, a.CompletedAt, a.CancelledReason);
+        a.ProjectVerification.MeetingEndAt, a.CompletedAt, a.CancelledReason), a.ProjectVerification.Status,
+        a.ProjectVerification.FinalizedAt != null, a.Report != null);
+
+    internal static AssignmentResponse WithDeadline(AssignmentResponse response, UniNet.Domain.Enums.ProjectVerificationStatus status,
+        bool finalized, bool hasReport)
+    {
+        var deadline = Services.VerificationReportDeadlines.Resolve(response.Id, response.Status, response.AssignedAt,
+            response.ReportDueAt, response.MeetingEndAt, response.ScheduledEndAt, response.ReplacedAt,
+            response.CompletedAt, status, finalized, hasReport, DateTimeOffset.UtcNow);
+        return response with { ReportDueAt = deadline.DueAt, ReportDueAtIsEstimated = deadline.IsEstimated, ReportReminder = deadline.Reminder };
+    }
 
     public static AssignmentProjectResponse ToProjectResponse(Project p, HubProject project) =>
         new(p.Id, p.Title,
@@ -30,5 +40,5 @@ public static class AssignmentMapping
         project,
         a.Report == null ? null : ProjectVerificationMapping.ToReportResponse(a.Report),
         Services.ProjectAssessmentPolicy.ReadRubric(a.ProjectVerification.AssessmentRubricJson),
-        new(a.AssignedToUserId, a.AssignedToUser.FullName, a.AssignedToUser.AvatarUrl, a.AssignedToUser.Nickname), a.ProjectVerification.ProjectSnapshotCapturedAt, a.ProjectVerification.ProjectVersion);
+        new(a.AssignedToUserId, a.AssignedToUser.FullName, a.AssignedToUser.AvatarUrl, a.AssignedToUser.Nickname), a.ProjectVerification.ProjectSnapshotCapturedAt, a.ProjectVerification.ProjectVersion ?? 1);
 }

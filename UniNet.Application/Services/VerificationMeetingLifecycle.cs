@@ -37,7 +37,7 @@ internal static class VerificationMeetingLifecycle
         Require(verification.MeetingEndAt == null, "INVALID_MEETING_STATE", "The meeting has already ended.");
         Require(now >= verification.MeetingStartAt!.Value, "CLOCK_CONFLICT", "Server time precedes meeting start.");
         verification.MeetingEndAt = now;
-        assignment.ReportDueAt = now.AddHours(48);
+        assignment.ReportDueAt = now.AddHours(VerificationReportDeadlines.ReportHours);
         verification.UpdatedAt = assignment.UpdatedAt = now;
     }
 

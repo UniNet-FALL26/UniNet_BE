@@ -1,0 +1,40 @@
+diff --git a/src/services/assessor.service.ts b/src/services/assessor.service.ts
+index b7e652e..f47039a 100644
+--- a/src/services/assessor.service.ts
++++ b/src/services/assessor.service.ts
+@@ -3,7 +3,7 @@ import type { DraftData } from '@/types/external-project-draft';
+ import type { ProjectLeader, ProjectSpecialization } from '@/types/project';
+ import type { HubDetails, HubRecruitment } from '@/types/project-hub';
+ import { ApiError, apiRequest } from '@/services/api';
+-export interface AssessorAssignment { id: string; projectVerificationId: string; assignedToUserId: string; status: number; assignedAt: string; assignmentDueAt: string | null; reportDueAt: string | null; scheduledStartAt: string | null; scheduledEndAt: string | null; meetingStartAt: string | null; meetingEndAt: string | null; completedAt: string | null; replacementReason: string | null; cancelledReason?: string | null; updatedAt?: string | null; replacedAt?: string | null }
++export interface AssessorAssignment { id: string; projectVerificationId: string; assignedToUserId: string; status: number; assignedAt: string; assignmentDueAt: string | null; reportDueAt: string | null; reportDueAtIsEstimated?: boolean; reportReminder?: { assignmentId: string; remindAt: string; dueAt: string; isOverdue: boolean } | null; scheduledStartAt: string | null; scheduledEndAt: string | null; meetingStartAt: string | null; meetingEndAt: string | null; completedAt: string | null; replacementReason: string | null; cancelledReason?: string | null; updatedAt?: string | null; replacedAt?: string | null }
+ export interface AssignmentUser { userId: string; fullName: string | null; avatarUrl: string | null; nickname: string | null }
+ export interface AssignmentProjectMember extends AssignmentUser { role: string | null; status: number; joinedAt: string | null }
+ export interface AssignmentProjectSkill { skillId: string; skillName: string; category: string | null; iconUrl: string | null; minLevel: number | null }
+diff --git a/src/app/(assessor)/assessor-assessments/index.tsx b/src/app/(assessor)/assessor-assessments/index.tsx
+index 050dab9..0cb0d55 100644
+--- a/src/app/(assessor)/assessor-assessments/index.tsx
++++ b/src/app/(assessor)/assessor-assessments/index.tsx
+@@ -63,7 +63,7 @@ export default function AssessorAssignmentsScreen() {
+         const title = project?.title || `Phiên thẩm định #${row.id.slice(0, 8).toUpperCase()}`;
+         return <Pressable key={row.id} accessibilityRole="button" disabled={cancelled} accessibilityLabel={cancelled ? `${title} · Đã hủy` : `Xem thẩm định ${title}`} onPress={() => router.push(`/(assessor)/assessor-assessments/${row.id}` as Href)} style={({ pressed, hovered }) => [local.card, desktop && local.desktopCard, index === data.assignments.length - 1 && local.lastRow, hovered && local.hovered, pressed && { opacity: 0.75 }]}>
+           <View style={[local.projectSection, desktop && local.desktopProject]}><ProjectImage key={`${row.id}:${logoUrl}`} uri={logoUrl} /><View style={local.projectCopy}><Text numberOfLines={desktop ? 2 : 3} style={local.projectTitle}>{title}</Text>{cancelled && !!row.cancelledReason && <Text style={local.dateLabel}>Lý do hủy: {row.cancelledReason}</Text>}{cancelled && row.cancelledReason && !row.replacedAt && !!row.updatedAt && <DateInfo label="Hủy lúc" value={row.updatedAt} />}{!desktop && <View style={local.mobileStatus}><AssignmentStatus status={row.status} compact /></View>}</View></View>
+-          <View style={[local.dates, desktop && local.desktopDates]}><DateInfo label="Lịch thẩm định" value={row.scheduledStartAt} /><DateInfo label="Hạn báo cáo" value={row.reportDueAt} /><DateInfo label="Ngày phân công" value={row.assignedAt} /></View>
++          <View style={[local.dates, desktop && local.desktopDates]}><DateInfo label="Lịch thẩm định" value={row.scheduledStartAt} /><DateInfo label={row.reportDueAtIsEstimated ? "Hạn báo cáo (dự kiến)" : "Hạn báo cáo"} value={row.reportDueAt} /><DateInfo label="Ngày phân công" value={row.assignedAt} />{row.reportReminder && Date.now() >= Date.parse(row.reportReminder.remindAt) && <Text style={{ fontSize: 12, color: Date.now() >= Date.parse(row.reportReminder.dueAt) ? "#B91C1C" : "#92400E" }}>{Date.now() >= Date.parse(row.reportReminder.dueAt) ? "Đã quá hạn nộp báo cáo" : "Sắp đến hạn nộp báo cáo (24 giờ)"}</Text>}</View>
+           <View style={[local.rowEnd, desktop && local.desktopEnd]}>{desktop && <AssignmentStatus status={row.status} compact />}{!cancelled && <View style={local.details}><Text style={local.detailText}>Xem chi tiết</Text><Icon name="chevron_right" size={14} /></View>}</View>
+         </Pressable>;
+       })}</View>}
+diff --git a/src/components/assessor/AssignmentDetailContent.tsx b/src/components/assessor/AssignmentDetailContent.tsx
+index 3d87e53..3acac01 100644
+--- a/src/components/assessor/AssignmentDetailContent.tsx
++++ b/src/components/assessor/AssignmentDetailContent.tsx
+@@ -122,7 +122,8 @@ export function ProjectInformation({ data, onLinkError }: { data: AssignmentDeta
+     ['Chuyên ngành', project.specialization?.name],
+     ['Thời điểm lưu phiên bản', data.projectSnapshotCapturedAt && assessorDate(data.projectSnapshotCapturedAt)],
+     ['Ngày phân công', assignment.assignedAt && assessorDate(assignment.assignedAt)],
+-    ['Hạn báo cáo', assignment.reportDueAt && assessorDate(assignment.reportDueAt)],
++    [assignment.reportDueAtIsEstimated ? 'Hạn báo cáo (dự kiến)' : 'Hạn báo cáo', assignment.reportDueAt && assessorDate(assignment.reportDueAt)],
++    ['Nhắc nộp báo cáo', assignment.reportReminder && Date.now() >= Date.parse(assignment.reportReminder.remindAt) ? (Date.now() >= Date.parse(assignment.reportReminder.dueAt) ? 'Đã quá hạn nộp báo cáo' : 'Sắp đến hạn nộp báo cáo (trong 24 giờ)') : null],
+   ].filter(([, value]) => hasText(value));
+ 
+   return <View testID="assessment-project-info" onLayout={event => setLayoutWidth(event.nativeEvent.layout.width)} style={[styles.infoLayout, wide && styles.wideInfo]}>

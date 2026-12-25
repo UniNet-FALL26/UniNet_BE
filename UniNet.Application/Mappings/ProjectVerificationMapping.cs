@@ -14,7 +14,7 @@ public static class ProjectVerificationMapping
         verification.CreatedAt, verification.UpdatedAt,
         verification.BookingStatus == VerificationBookingStatus.Held && verification.ReservedUntil <= DateTimeOffset.UtcNow
             ? VerificationBookingStatus.Expired : verification.BookingStatus,
-        verification.ReservationId, verification.ReservedUntil, verification.BookingConfirmedAt, verification.AssignmentEligibleAt, MeetingReminder(verification), verification.ProjectVersion);
+        verification.ReservationId, verification.ReservedUntil, verification.BookingConfirmedAt, verification.AssignmentEligibleAt, MeetingReminder(verification), verification.ProjectVersion ?? 1);
 
     private static VerificationMeetingReminder? MeetingReminder(ProjectVerification verification) =>
         verification.Status == ProjectVerificationStatus.Pending &&
@@ -36,15 +36,23 @@ public static class ProjectVerificationMapping
             ? new(verification.Status, verification.FinalizedAt, verification.FinalizedByUserId, reports) : null;
     }
 
-    public static ProjectVerificationDetailResponse ToDetailResponse(ProjectVerification verification)
+    public static ProjectVerificationDetailResponse ToDetailResponse(ProjectVerification verification,
+        AssignmentProjectResponse? currentProject = null)
     {
-        var project = ToProjectResponse(verification);
+        var project = ToProjectResponse(verification, currentProject);
+        var now = DateTimeOffset.UtcNow;
+        var deadline = Services.VerificationReportDeadlines.ForVerification(verification, now);
         return new(ToResponse(verification, project.Title), project, verification.PackageId,
             verification.MeetingStartAt, verification.MeetingEndAt,
             verification.Assignments.OrderBy(a => a.AssignedAt).ThenBy(a => a.Id)
-                .Select(a => new VerificationAssignmentResponse(a.Id, a.AssignedToUserId, a.Status, a.AssignedAt,
+                .Select(a => {
+                    var reportDeadline = Services.VerificationReportDeadlines.ForAssignment(a, now);
+                    return new VerificationAssignmentResponse(a.Id, a.AssignedToUserId, a.Status, a.AssignedAt,
                     a.Report == null ? null : ToReportResponse(a.Report),
-                    Services.ReportService.HasReadableDraft(a, verification), a.CancelledReason, a.UpdatedAt)).ToList(),
+                    Services.ReportService.HasReadableDraft(a, verification), a.CancelledReason, a.UpdatedAt,
+                    a.AssignmentDueAt, reportDeadline.DueAt, reportDeadline.IsEstimated, reportDeadline.Reminder,
+                    a.CompletedAt, a.ReplacedAt, a.ReplacementReason, a.ReplacedBy?.Id, a.AssignedToUser?.FullName);
+                }).ToList(),
             verification.Transactions.OrderBy(v => v.CreatedAt).ThenBy(v => v.Id)
                 .Select(v => new VerificationPaymentResponse(v.Id, v.PackageId,
                     v.Status, v.Amount, v.PaidAt,
@@ -54,17 +62,19 @@ public static class ProjectVerificationMapping
                     v.FailureReason is TransactionMapping.LatePaymentReview or TransactionMapping.BookingPaymentReview or
                         TransactionMapping.DuplicatePaymentReview or "PARTIAL_PAYMENT_REVIEW_REQUIRED", v.FailureReason)).ToList(),
             ToFinalResponse(verification), verification.CancellationReason, verification.CancelledAt,
-            Services.ProjectAssessmentPolicy.ReadRubric(verification.AssessmentRubricJson), verification.ProjectSnapshotCapturedAt);
+            Services.ProjectAssessmentPolicy.ReadRubric(verification.AssessmentRubricJson), verification.ProjectSnapshotCapturedAt,
+            deadline.DueAt, deadline.IsEstimated, deadline.Reminder);
     }
 
-    private static VerificationProjectResponse ToProjectResponse(ProjectVerification verification)
+    private static VerificationProjectResponse ToProjectResponse(ProjectVerification verification, AssignmentProjectResponse? currentProject)
     {
-        if (Services.VerificationProjectVersions.Read(verification) is { } snapshot)
+        if ((Services.VerificationProjectVersions.Read(verification) ?? currentProject) is { } snapshot)
             return new(snapshot.Id, snapshot.Title, snapshot.ProjectField, snapshot.Description, snapshot.Status,
                 snapshot.LeaderId, snapshot.OwnerUserId, snapshot.Leader, snapshot.ExternalDetails, snapshot.Specialization)
             {
                 Skills = snapshot.Skills, Members = snapshot.Members, Details = snapshot.Details,
-                LogoUrl = snapshot.LogoUrl, Technologies = snapshot.Technologies, Recruitment = snapshot.Recruitment
+                LogoUrl = snapshot.LogoUrl, Technologies = snapshot.Technologies, Recruitment = snapshot.Recruitment,
+                CreatedAt = snapshot.CreatedAt, UpdatedAt = snapshot.UpdatedAt
             };
 
         var project = verification.Project;

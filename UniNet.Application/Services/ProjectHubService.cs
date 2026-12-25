@@ -99,16 +99,22 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
     {
         // Apply the same public-project, active-account read policy.
         var current = await GetAsync(id, accountId, ct);
-        var verification = await db.ProjectVerifications.AsNoTracking()
-            .Include(v => v.Assignments).ThenInclude(a => a.Report)
-            .Where(v => v.ProjectId == id && v.ProjectVersion == current.Version && v.Project.Version == current.Version && v.FinalizedAt != null &&
+        var canReadReport = current.IsOwner || current.IsMember;
+        IQueryable<ProjectVerification> query = db.ProjectVerifications.AsNoTracking();
+        if (canReadReport) query = query.Include(v => v.Assignments).ThenInclude(a => a.Report);
+        var verification = await query
+            .Where(v => v.ProjectId == id && (v.ProjectVersion ?? 1) == current.Version && v.Project.Version == current.Version &&
                 (v.Status == ProjectVerificationStatus.Verified || v.Status == ProjectVerificationStatus.Failed))
-            .OrderByDescending(v => v.FinalizedAt).ThenByDescending(v => v.CreatedAt).ThenBy(v => v.Id).FirstOrDefaultAsync(ct);
-        if (verification == null || verification.Status != ProjectVerificationStatus.Verified || verification.ProjectSnapshotJson == null)
+            .OrderByDescending(v => v.FinalizedAt ?? v.SubmittedAt).ThenByDescending(v => v.CreatedAt).ThenBy(v => v.Id).FirstOrDefaultAsync(ct);
+        if (verification == null || verification.Status != ProjectVerificationStatus.Verified)
             throw new ProjectException("VERIFIED_VERSION_NOT_AVAILABLE", "No finalized verified project result is available.", 404);
-        var snapshot = VerificationProjectVersions.Read(verification);
+        // Historical snapshot/report details are available to the team only. The
+        // outsider's score, assessor and date are provided by GET /project-hub/{id}.
+        var snapshot = canReadReport ? VerificationProjectVersions.Read(verification) : null;
+        var result = canReadReport ? ProjectVerificationMapping.ToFinalResponse(verification)
+            : new VerificationFinalResultResponse(verification.Status, verification.FinalizedAt, verification.FinalizedByUserId, []);
         return new(verification.Id, snapshot == null ? null : verification.ProjectSnapshotCapturedAt, snapshot,
-            ProjectVerificationMapping.ToFinalResponse(verification), verification.ProjectId, verification.ProjectVersion);
+            result, verification.ProjectId, verification.ProjectVersion ?? 1);
     }
 
     public async Task<HubItems<HubPerson>> PeopleAsync(Guid accountId, string? q, CancellationToken ct)
@@ -178,14 +184,18 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
         try { return JsonSerializer.Deserialize<T>(value, Json); }
         catch (JsonException) { return default; } // Preserve heterogeneous historical JSON in storage.
     }
-    private static string[] Technologies(string? value)
+    internal static string[] Technologies(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return [];
-        using var json = JsonDocument.Parse(value);
-        if (json.RootElement.ValueKind != JsonValueKind.Array) return [];
-        return json.RootElement.EnumerateArray().Select(item => item.ValueKind == JsonValueKind.String ? item.GetString()
-            : item.ValueKind == JsonValueKind.Object && item.TryGetProperty("name", out var name) && name.ValueKind == JsonValueKind.String
-                ? name.GetString() : null).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        try
+        {
+            using var json = JsonDocument.Parse(value);
+            if (json.RootElement.ValueKind != JsonValueKind.Array) return [];
+            return json.RootElement.EnumerateArray().Select(item => item.ValueKind == JsonValueKind.String ? item.GetString()
+                : item.ValueKind == JsonValueKind.Object && (item.TryGetProperty("name", out var name) || item.TryGetProperty("Name", out name)) && name.ValueKind == JsonValueKind.String
+                    ? name.GetString() : null).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+        catch (JsonException) { return []; }
     }
     private static HubPosition[] Positions(string? value) => Read<HubPosition[]>(value) ?? [];
 

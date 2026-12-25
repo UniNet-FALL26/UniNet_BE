@@ -86,13 +86,15 @@ public sealed partial class AssignmentService(UniNetDbContext db) : IAssignmentS
                     a.ProjectVerification.ScheduledEndAt, a.ProjectVerification.MeetingStartAt,
                     a.ProjectVerification.MeetingEndAt, a.CompletedAt, a.CancelledReason),
                 a.ProjectVerification.ProjectId,
+                VerificationStatus = a.ProjectVerification.Status,
+                a.ProjectVerification.FinalizedAt,
                 ProjectTitle = a.ProjectVerification.Project.Title,
                 ReportId = a.Report == null ? (Guid?)null : a.Report.Id,
                 Outcome = a.Report == null ? null : a.Report.Outcome,
                 AssessmentJson = a.Report == null ? null : a.Report.AssessmentJson
             }).ToListAsync(ct);
         return new(page, pageSize, total, (int)((total + (long)pageSize - 1) / pageSize),
-            rows.Select(r => r.Assignment with
+            rows.Select(r => AssignmentMapping.WithDeadline(r.Assignment, r.VerificationStatus, r.FinalizedAt != null, r.ReportId != null) with
             {
                 ProjectId = r.ProjectId, ProjectTitle = r.ProjectTitle, ReportId = r.ReportId,
                 Outcome = r.Outcome, TotalScore = ProjectAssessmentPolicy.ReadResult(r.AssessmentJson)?.TotalScore
@@ -330,8 +332,8 @@ public sealed partial class AssignmentService(UniNetDbContext db) : IAssignmentS
             Id = Guid.NewGuid(), ProjectVerificationId = v.Id, ProjectVerification = v,
             AssignedToUserId = user.Id, AssignedToUser = user, AdminId = admin?.Id, AssignedByUser = admin,
             Status = VerificationAssignmentStatus.Assigned, AssignedAt = now,
-            AssignmentDueAt = v.MeetingEndAt.HasValue ? now.AddHours(48) : v.ScheduledEndAt,
-            ReportDueAt = v.MeetingEndAt.HasValue ? now.AddHours(48) : null, CreatedAt = now, UpdatedAt = now
+            AssignmentDueAt = v.MeetingEndAt.HasValue ? now.AddHours(VerificationReportDeadlines.ReportHours) : v.ScheduledEndAt,
+            ReportDueAt = v.MeetingEndAt.HasValue ? now.AddHours(VerificationReportDeadlines.ReportHours) : null, CreatedAt = now, UpdatedAt = now
         };
         db.VerificationAssignments.Add(assignment);
         v.ReservedVerificatorUserId = user.Id;

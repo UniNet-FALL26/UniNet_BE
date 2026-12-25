@@ -60,11 +60,29 @@ namespace UniNet.Domain.Entities
         {
             get
             {
-                if (Technologies == null) return [];
-                using var json = JsonDocument.Parse(Technologies);
-                return json.RootElement.EnumerateArray().Select(item => item.ValueKind == JsonValueKind.String
-                    ? new ProjectTechnology { Name = item.GetString()! }
-                    : item.Deserialize<ProjectTechnology>(Json)!).ToList();
+                if (string.IsNullOrWhiteSpace(Technologies)) return [];
+                try
+                {
+                    using var json = JsonDocument.Parse(Technologies);
+                    if (json.RootElement.ValueKind != JsonValueKind.Array) return [];
+                    var result = new List<ProjectTechnology>();
+                    foreach (var item in json.RootElement.EnumerateArray())
+                    {
+                        try
+                        {
+                            var technology = item.ValueKind switch
+                            {
+                                JsonValueKind.String => new ProjectTechnology { Name = item.GetString()! },
+                                JsonValueKind.Object => item.Deserialize<ProjectTechnology>(Json),
+                                _ => null
+                            };
+                            if (!string.IsNullOrWhiteSpace(technology?.Name)) result.Add(technology);
+                        }
+                        catch (JsonException) { /* Ignore only an invalid historical element. */ }
+                    }
+                    return result;
+                }
+                catch (JsonException) { return []; }
             }
             set => Technologies = JsonSerializer.Serialize(value, Json);
         }

@@ -102,7 +102,8 @@ public sealed class PortfolioService(UniNetDbContext db)
             CvUrl = null,
             SocialLinks = hidden.Contains("contact") ? [] : content.SocialLinks,
             Skills = hidden.Contains("skills") ? [] : content.Skills,
-            Projects = hidden.Contains("projects") ? [] : content.Projects.Where(project => (project.ProjectId == null || project.Verification?.Status == nameof(ProjectVerificationStatus.Verified)) && !hidden.Contains(project.Featured ? "featured-projects" : "other-projects")).ToArray(),
+            // Verification is optional certification, not a condition for including a project in a CV.
+            Projects = hidden.Contains("projects") ? [] : content.Projects.Where(project => !hidden.Contains(project.Featured ? "featured-projects" : "other-projects")).ToArray(),
             Education = hidden.Contains("journey") ? [] : content.Education,
             Experience = hidden.Contains("journey") ? [] : content.Experience,
             Certificates = hidden.Contains("certificates") ? [] : content.Certificates,
@@ -212,7 +213,7 @@ public sealed class PortfolioService(UniNetDbContext db)
             return new PortfolioProject
             {
                 ProjectId = x.Id, Version = x.Version, Title = x.Title, Description = x.Description, CoverUrl = x.LogoUrl, Type = x.ProjectField,
-                Technologies = x.ProjectSkills.Select(s => s.Skill.Name).Distinct().OrderBy(n => n).ToArray(),
+                Technologies = ProjectHubService.Technologies(x.Technologies).OrderBy(n => n).ToArray(),
                 Role = x.Members.FirstOrDefault(m => m.UserId == userId && m.Status == ProjectMemberStatus.Active)?.Role ?? x.SubmitterRole,
                 CompletedAt = x.CompletedAt,
                 Verification = summaries.GetValueOrDefault(x.Id) is { } summary && summary.ProjectVersion == x.Version ? summary : null
@@ -310,7 +311,7 @@ public sealed class PortfolioService(UniNetDbContext db)
         if (hidden.Contains("contact")) content = content with { ContactEmail = null, CvUrl = null, Location = null, Availability = null, SocialLinks = [] };
         if (hidden.Contains("skills")) content = content with { Skills = [] };
         if (hidden.Contains("projects")) content = content with { Projects = [] };
-        else content = content with { Projects = content.Projects.Where(project => (project.ProjectId == null || project.Verification?.Status == nameof(ProjectVerificationStatus.Verified)) && !hidden.Contains(project.Featured ? "featured-projects" : "other-projects")).ToArray() };
+        else content = content with { Projects = content.Projects.Where(project => !hidden.Contains(project.Featured ? "featured-projects" : "other-projects")).ToArray() };
         if (hidden.Contains("journey")) content = content with { Education = [], Experience = [] };
         if (hidden.Contains("certificates")) content = content with { Certificates = [] };
         if (hidden.Contains("activities")) content = content with { Activities = [] };

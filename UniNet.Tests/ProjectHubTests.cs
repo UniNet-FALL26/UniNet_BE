@@ -308,15 +308,18 @@ public sealed class ProjectHubTests
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
-    public async Task CreationWaitsForReviewRegardlessOfRequestedStatus(short requestedStatus)
+    public async Task CreationStartsActiveAtVersionOneWithoutModerationRegardlessOfRequestedStatus(short requestedStatus)
     {
         await using var f = await Fixture.Create();
         var result = await f.Service.CreateAsync(f.Owner.Id,
             new() { Title = "New project", Description = "Initial status", Status = requestedStatus }, default);
-        Assert.Equal((short)ProjectStatus.Pending, result.Status);
+        Assert.Equal((short)ProjectStatus.Active, result.Status);
+        Assert.Equal(1, result.Version);
+        Assert.Equal("NotVerified", result.CurrentVersionVerificationStatus);
         Assert.Null(result.Details.CompletedAt);
         var stored = await f.Db.Projects.SingleAsync();
-        Assert.Equal(ProjectStatus.Pending, stored.Status);
+        Assert.Equal(ProjectStatus.Active, stored.Status);
+        Assert.Equal(1, stored.Version);
         Assert.Null(stored.CompletedAt);
     }
 
@@ -728,7 +731,7 @@ public sealed class ProjectHubTests
     }
 
     [Fact]
-    public async Task PartnerCanReadLegacyVerifiedReportWithoutProjectSnapshot()
+    public async Task PartnerCanReadLegacyVerifiedSummaryWithoutPrivateReportOrSnapshot()
     {
         await using var f = await Fixture.Create();
         var project = await f.Internal();
@@ -762,7 +765,10 @@ public sealed class ProjectHubTests
         Assert.Null(version.Project);
         Assert.Null(version.CapturedAt);
         Assert.Equal(ProjectVerificationStatus.Verified, version.Result!.Status);
-        Assert.Equal(80m, Assert.Single(version.Result.Reports).Assessment!.TotalScore);
+        Assert.Equal(1, version.ProjectVersion);
+        Assert.Empty(version.Result.Reports);
+        var memberResult = await f.Service.GetVerifiedVersionAsync(project.Id, f.Owner.Id, default);
+        Assert.Equal(80m, Assert.Single(memberResult.Result!.Reports).Assessment!.TotalScore);
 
         var entity = await f.Db.Projects.SingleAsync(p => p.Id == project.Id);
         entity.Visibility = ProjectVisibility.Private;
