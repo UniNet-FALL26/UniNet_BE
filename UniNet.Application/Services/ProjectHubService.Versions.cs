@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using UniNet.Application.Common;
+using UniNet.Domain;
 using UniNet.Domain.Entities;
 using UniNet.Domain.Enums;
 
@@ -9,9 +10,10 @@ namespace UniNet.Application.Services;
 
 public sealed record ProjectVersionItem(int Version, bool IsCurrent, string VerificationStatus,
     Guid? VerificationId, int VerificationCount, decimal? TotalScore, DateTimeOffset? FinalizedAt,
-    DateTimeOffset? VerifiedAt, DateTimeOffset? SnapshotCapturedAt);
+    DateTimeOffset? VerifiedAt, DateTimeOffset? SnapshotCapturedAt, Guid? ProjectVersionId = null);
 public sealed record ProjectVersionHistory(Guid ProjectId, int CurrentVersion, int? LatestVerifiedVersion,
     int LegacyVerificationCount, ProjectVersionItem[] Items, int TotalVersions, int Page, int PageSize);
+public sealed record ProjectVersionDetail(Guid ProjectVersionId, Guid ProjectId, int Version, int CurrentVersion, AssignmentProjectResponse Project, PortfolioProjectVerification? Verification, DateTimeOffset CreatedAt);
 public sealed record ProjectVersionChange(string Field, JsonNode? Before, JsonNode? After);
 public sealed record ProjectVersionComparison(Guid ProjectId, int Version, int? PreviousVersion,
     AssignmentProjectResponse Project, DateTimeOffset? CapturedAt, ProjectVersionChange[] Changes,
@@ -21,34 +23,64 @@ public sealed partial class ProjectHubService
 {
     private async Task<Project> HistoryProject(Guid id, Guid accountId, CancellationToken ct)
     {
-        var actor = await Actor(accountId, ct);
+        var actor = await db.UserProfiles.Include(u => u.Account).SingleOrDefaultAsync(u => u.AccountId == accountId && u.Account.Status == AccountStatus.Active, ct)
+            ?? throw new ProjectException("FORBIDDEN", "An active account is required.", 403);
         var project = await db.Projects.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct)
             ?? throw new ProjectException("PROJECT_NOT_FOUND", "Project not found.", 404);
-        if (!await ProjectMembership.IsEffectiveMemberAsync(db, id, actor.Id, ct))
-            throw new ProjectException("FORBIDDEN", "Only the project owner and active members can view version history.", 403);
+        var member = actor.Account.Role == AccountRole.Student && await ProjectMembership.IsEffectiveMemberAsync(db, id, actor.Id, ct);
+        var assigned = actor.Account.Role == AccountRole.Assessor && await IsAssignedAsync(id, actor.Id, ct);
+        if (!member && !assigned)
+            throw new ProjectException("FORBIDDEN", "Only active project members and assigned assessors can view version history.", 403);
         return project;
+    }
+
+    private Task<bool> IsAssignedAsync(Guid id, Guid assessorId, CancellationToken ct) =>
+        db.VerificationAssignments.AnyAsync(a => a.ProjectVerification.ProjectId == id &&
+            a.AssignedToUserId == assessorId && a.ReplacedAt == null && a.Status != VerificationAssignmentStatus.Cancelled, ct);
+
+    public async Task<ProjectVersionDetail> VersionDetailAsync(Guid id, int version, Guid accountId, CancellationToken ct)
+    {
+        var actor = await db.UserProfiles.Include(u => u.Account).SingleOrDefaultAsync(u => u.AccountId == accountId && u.Account.Status == AccountStatus.Active, ct)
+            ?? throw new ProjectException("FORBIDDEN", "An active account is required.", 403);
+        var project = await db.Projects.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct)
+            ?? throw new ProjectException("PROJECT_NOT_FOUND", "Project not found.", 404);
+        var member = actor.Account.Role == AccountRole.Student && await ProjectMembership.IsEffectiveMemberAsync(db, id, actor.Id, ct);
+        var assigned = actor.Account.Role == AccountRole.Assessor && await IsAssignedAsync(id, actor.Id, ct);
+        var publicViewer = (actor.Account.Role is AccountRole.Student or AccountRole.Partner) &&
+            project.Visibility == ProjectVisibility.Public && project.Status == ProjectStatus.Completed;
+        if (!member && !assigned && !publicViewer && actor.Account.Role != AccountRole.Admin)
+            throw new ProjectException("PROJECT_NOT_FOUND", "Project not found.", 404);
+        var release = await db.ProjectVersions.AsNoTracking().SingleOrDefaultAsync(v => v.ProjectId == id && v.VersionNumber == version, ct)
+            ?? throw new ProjectException("PROJECT_VERSION_NOT_FOUND", "Version snapshot is unavailable.", 404);
+        var summary = await ProjectVerificationSummaries.LoadVersionsAsync(db, [release.Id], true, ct);
+        return new(release.Id, id, version, project.Version, VerificationProjectVersions.Read(release),
+            summary.GetValueOrDefault(release.Id), release.CreatedAt);
     }
 
     public async Task<ProjectVersionHistory> VersionsAsync(Guid id, Guid accountId, int page, int pageSize, CancellationToken ct)
     {
-        await using var tx = await db.Database.BeginTransactionAsync(db.Database.IsNpgsql()
-            ? System.Data.IsolationLevel.RepeatableRead : System.Data.IsolationLevel.Serializable, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
         var project = await HistoryProject(id, accountId, ct);
+        if (project.Status == ProjectStatus.Completed && !await db.ProjectVersions.AnyAsync(v => v.ProjectId == id && v.VersionNumber == project.Version, ct))
+            await VerificationProjectVersions.EnsureCurrentAsync(db, id, project.CreatorId, ct);
         page = Math.Max(page, 1); pageSize = Math.Clamp(pageSize, 1, 50);
         var cases = db.ProjectVerifications.AsNoTracking().Where(v => v.ProjectId == id);
-        var versions = cases.Select(v => v.ProjectVersion ?? 1)
+        var releases = db.ProjectVersions.AsNoTracking().Where(v => v.ProjectId == id);
+        var versions = cases.Select(v => v.ProjectVersion ?? 1).Union(releases.Select(v => v.VersionNumber))
             .Union(db.Projects.Where(p => p.Id == id).Select(p => p.Version));
         var total = await versions.CountAsync(ct);
         var numbers = await versions.OrderByDescending(v => v)
             .Skip((int)Math.Min((long)(page-1)*pageSize, int.MaxValue)).Take(pageSize).ToArrayAsync(ct);
         var attempts = await cases.Where(v => numbers.Contains(v.ProjectVersion ?? 1))
             .Select(v => new { v.Id, Version = v.ProjectVersion ?? 1, v.Status, v.FinalizedAt,
-                v.ProjectSnapshotCapturedAt, v.SubmittedAt, v.CreatedAt }).ToListAsync(ct);
+                v.ProjectVersionId, v.ProjectSnapshotCapturedAt, v.SubmittedAt, v.CreatedAt }).ToListAsync(ct);
         var grouped = attempts.ToLookup(v => v.Version);
+        var releaseIds = await releases.Where(v => numbers.Contains(v.VersionNumber)).ToDictionaryAsync(v => v.VersionNumber, v => v.Id, ct);
         var selected = numbers.Select(number => new
         {
             Number = number,
-            Latest = grouped[number].Where(v => v.Status != ProjectVerificationStatus.Cancelled)
+            Latest = grouped[number].Where(v => v.Status != ProjectVerificationStatus.Cancelled &&
+                (!releaseIds.TryGetValue(number, out var releaseId) || v.ProjectVersionId == releaseId))
                 .OrderByDescending(v => v.SubmittedAt).ThenByDescending(v => v.CreatedAt).ThenBy(v => v.Id).FirstOrDefault(),
             Count = grouped[number].Count()
         }).ToArray();
@@ -56,14 +88,19 @@ public sealed partial class ProjectHubService
         var reports = await db.VerificationReports.AsNoTracking().Where(r => r.ProjectVerificationId.HasValue &&
             finalizedIds.Contains(r.ProjectVerificationId.Value))
             .Select(r => new { Id = r.ProjectVerificationId!.Value, r.AssessmentJson }).ToDictionaryAsync(r => r.Id, ct);
-        var latestVerified = await cases.Where(v => v.Status == ProjectVerificationStatus.Verified).MaxAsync(v => (int?)(v.ProjectVersion ?? 1), ct);
+        var official = await cases.Where(v => (v.Status == ProjectVerificationStatus.Verified || v.Status == ProjectVerificationStatus.Failed) &&
+            (!releases.Any(r => r.VersionNumber == (v.ProjectVersion ?? 1)) || v.ProjectVersionId != null))
+            .Select(v => new { v.Id, Version = v.ProjectVersion ?? 1, v.Status, v.FinalizedAt, v.SubmittedAt, v.CreatedAt }).ToListAsync(ct);
+        var latestVerified = official.GroupBy(v => v.Version)
+            .Select(g => g.OrderByDescending(v => v.FinalizedAt ?? v.SubmittedAt).ThenByDescending(v => v.CreatedAt).ThenBy(v => v.Id).First())
+            .Where(v => v.Status == ProjectVerificationStatus.Verified).Select(v => (int?)v.Version).DefaultIfEmpty(null).Max();
         var result = new ProjectVersionHistory(id, project.Version, latestVerified, 0, selected.Select(v =>
         {
             var latest = v.Latest;
             var score = latest == null ? null : ProjectAssessmentPolicy.ReadResult(reports.GetValueOrDefault(latest.Id)?.AssessmentJson)?.TotalScore;
             return new ProjectVersionItem(v.Number, v.Number == project.Version, latest?.Status.ToString() ?? "NotVerified",
                 latest?.Id, v.Count, score, latest?.FinalizedAt, latest?.Status == ProjectVerificationStatus.Verified ? latest.FinalizedAt : null,
-                latest?.ProjectSnapshotCapturedAt);
+                latest?.ProjectSnapshotCapturedAt, releaseIds.TryGetValue(v.Number, out var releaseId) ? releaseId : null);
         }).ToArray(), total, page, pageSize);
         await tx.CommitAsync(ct);
         return result;
@@ -72,6 +109,8 @@ public sealed partial class ProjectHubService
     // Only historical finalized content is a canonical version; cancelled draft attempts are not a release.
     private async Task<(AssignmentProjectResponse Project, DateTimeOffset? CapturedAt)> VersionContent(Guid id, int version, int currentVersion, CancellationToken ct)
     {
+        var release = await db.ProjectVersions.AsNoTracking().SingleOrDefaultAsync(v => v.ProjectId == id && v.VersionNumber == version, ct);
+        if (release != null) return (VerificationProjectVersions.Read(release), release.CreatedAt);
         if (version == currentVersion)
         {
             var current = await VerificationProjectVersions.Projects(db).AsNoTracking().SingleAsync(p => p.Id == id, ct);
@@ -98,7 +137,7 @@ public sealed partial class ProjectHubService
         var d = p.Details;
         var fields = new Dictionary<string, object?>
         {
-            ["title"] = p.Title, ["description"] = p.Description, ["projectField"] = p.ProjectField,
+            ["title"] = p.Title, ["logoUrl"] = p.LogoUrl, ["description"] = p.Description, ["projectField"] = p.ProjectField,
             ["specialization"] = p.Specialization?.Id,
             ["technologies"] = (p.Technologies ?? []).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray(),
             ["details.description"] = d?.Description, ["details.features"] = d?.Features ?? [],

@@ -4521,7 +4521,11 @@ namespace UniNet.Infrastructure.Data.Migrations
                     b.Property<int?>("ProjectVersion")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("ProjectVersionId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
+                    b.HasIndex("ProjectVersionId", "ProjectId", "ProjectVersion").HasDatabaseName("IX_ProjectVerifications_Release");
 
                     b.HasIndex("FinalizedByUserId");
 
@@ -4557,8 +4561,24 @@ namespace UniNet.Infrastructure.Data.Migrations
                             t.HasCheckConstraint("CK_ProjectVerifications_Reservation", "\"BookingStatus\" NOT IN (1, 2) OR (\"ReservationId\" IS NOT NULL AND \"ReservedUntil\" IS NOT NULL AND \"ScheduledStartAt\" IS NOT NULL AND \"ScheduledEndAt\" IS NOT NULL AND \"ScheduledEndAt\" > \"ScheduledStartAt\")");
 
                             t.HasCheckConstraint("CK_ProjectVerifications_ProjectVersion", "\"ProjectVersion\" IS NULL OR \"ProjectVersion\" >= 1");
+                            t.HasCheckConstraint("CK_ProjectVerifications_ReleaseNumber", "\"ProjectVersionId\" IS NULL OR \"ProjectVersion\" IS NOT NULL");
                             t.HasCheckConstraint("CK_ProjectVerifications_Status", "\"Status\" BETWEEN 0 AND 3");
                         });
+                });
+
+            modelBuilder.Entity("UniNet.Domain.Entities.ProjectVersion", b =>
+                {
+                    b.Property<Guid>("Id").ValueGeneratedOnAdd().HasColumnType("uuid");
+                    b.Property<Guid>("ProjectId").HasColumnType("uuid");
+                    b.Property<int>("VersionNumber").HasColumnType("integer");
+                    b.Property<string>("SnapshotJson").IsRequired().HasColumnType("jsonb");
+                    b.Property<Guid>("CreatedByUserId").HasColumnType("uuid");
+                    b.Property<DateTimeOffset>("CreatedAt").HasColumnType("timestamp with time zone");
+                    b.HasKey("Id");
+                    b.HasAlternateKey("Id", "ProjectId", "VersionNumber");
+                    b.HasIndex("CreatedByUserId");
+                    b.HasIndex("ProjectId", "VersionNumber").IsUnique();
+                    b.ToTable("ProjectVersions", null, t => t.HasCheckConstraint("CK_ProjectVersions_Number", "\"VersionNumber\" >= 1"));
                 });
 
             modelBuilder.Entity("UniNet.Domain.Entities.RefundTransaction", b =>
@@ -7110,8 +7130,20 @@ namespace UniNet.Infrastructure.Data.Migrations
                     b.Navigation("Project");
                 });
 
+            modelBuilder.Entity("UniNet.Domain.Entities.ProjectVersion", b =>
+                {
+                    b.HasOne("UniNet.Domain.Entities.Project", null).WithMany()
+                        .HasForeignKey("ProjectId").OnDelete(DeleteBehavior.Cascade).IsRequired();
+                    b.HasOne("UniNet.Domain.UserProfile", null).WithMany()
+                        .HasForeignKey("CreatedByUserId").OnDelete(DeleteBehavior.Restrict).IsRequired();
+                });
+
             modelBuilder.Entity("UniNet.Domain.Entities.ProjectVerification", b =>
                 {
+                    b.HasOne("UniNet.Domain.Entities.ProjectVersion", null).WithMany()
+                        .HasForeignKey("ProjectVersionId", "ProjectId", "ProjectVersion")
+                        .HasPrincipalKey("Id", "ProjectId", "VersionNumber").OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_ProjectVerifications_ProjectVersions_Release");
                     b.HasOne("UniNet.Domain.UserProfile", "FinalizedByUser")
                         .WithMany("FinalizedVerifications")
                         .HasForeignKey("FinalizedByUserId")

@@ -13,6 +13,7 @@ namespace UniNet.Domain.Entities
         public Guid ProjectId { get; set; }
         // Null is a pre-versioning request; it belongs to the initial v1 baseline.
         public int? ProjectVersion { get; set; }
+        public Guid? ProjectVersionId { get; set; }
         // Immutable rubric snapshot for this case. Null only on historical cases.
         public string? AssessmentRubricJson { get; set; }
         public string? ProjectSnapshotJson { get; set; }
