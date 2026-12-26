@@ -89,6 +89,7 @@ public sealed class ProjectService(UniNetDbContext db,
                     $"Dự án {project.Title} đã hoàn thành. Bạn có thể xem kết quả và đánh giá đóng góp.",
                     "Project", project.Id, EventKey: $"project:{project.Id}:completed", SenderUserId: accountId), ct);
             await db.SaveChangesAsync(ct);
+            await VerificationProjectVersions.EnsureCurrentAsync(db, project.Id, actor.Id, ct);
 
             await transaction.CommitAsync(ct);
             return new(request.ProjectId, ProjectStatus.Completed, now, now);
@@ -337,7 +338,7 @@ public sealed class ProjectService(UniNetDbContext db,
         }
 
 
-        await VerificationProjectVersions.AdvanceIfChangedAsync(db, project, ct);
+        await VerificationProjectVersions.AdvanceIfChangedAsync(db, project, ct, userProfile.Id);
         if (project.Status != ProjectStatus.Completed) project.Status = ProjectStatus.Active;
         project.UpdatedAt = DateTimeOffset.UtcNow;
         var memberAccountIds = await db.ProjectMembers.Where(m => m.ProjectId == projectId && m.Status == ProjectMemberStatus.Active)

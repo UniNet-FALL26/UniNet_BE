@@ -24,6 +24,27 @@ internal static class VerificationProjectVersions
         verification.ProjectSnapshotJson is { } json
             ? JsonSerializer.Deserialize<AssignmentProjectResponse>(json) : null;
 
+    public static async Task<ProjectVersion> EnsureCurrentAsync(UniNetDbContext db, Guid projectId, Guid actorId, CancellationToken ct)
+    {
+        var project = await Projects(db).AsNoTracking().SingleAsync(p => p.Id == projectId, ct);
+        var existing = await db.ProjectVersions.SingleOrDefaultAsync(v => v.ProjectId == projectId && v.VersionNumber == project.Version, ct);
+        if (existing != null) return existing;
+        if (project.Status != ProjectStatus.Completed)
+            throw new ProjectException("PROJECT_NOT_COMPLETED", "Only a completed project can publish a version.", 409);
+        var version = new ProjectVersion
+        {
+            ProjectId = projectId, VersionNumber = project.Version, CreatedByUserId = actorId,
+            CreatedAt = DateTimeOffset.UtcNow, SnapshotJson = await CaptureAsync(db, project, ct)
+        };
+        db.ProjectVersions.Add(version);
+        await db.SaveChangesAsync(ct);
+        return version;
+    }
+
+    public static AssignmentProjectResponse Read(ProjectVersion version) =>
+        JsonSerializer.Deserialize<AssignmentProjectResponse>(version.SnapshotJson)
+        ?? throw new ProjectException("PROJECT_VERSION_NOT_FOUND", "Snapshot is unavailable.", 404);
+
     public static async Task PrepareEditAsync(UniNetDbContext db, Guid projectId, CancellationToken ct)
     {
         if (await db.Projects.AnyAsync(p => p.Id == projectId && p.Status == ProjectStatus.Hidden, ct))
@@ -54,11 +75,11 @@ internal static class VerificationProjectVersions
     }
 
     // Call within the same serializable transaction as the content change, before SaveChanges.
-    public static async Task AdvanceIfChangedAsync(UniNetDbContext db, Project project, CancellationToken ct)
+    public static async Task AdvanceIfChangedAsync(UniNetDbContext db, Project project, CancellationToken ct, Guid? actorId = null)
     {
         db.ChangeTracker.DetectChanges();
         var relevantChange = IsChanged(db.Entry(project), nameof(Project.Title), nameof(Project.Description),
-            nameof(Project.ProjectField), nameof(Project.SpecializationId), nameof(Project.Technologies),
+            nameof(Project.ProjectField), nameof(Project.SpecializationId), nameof(Project.Technologies), nameof(Project.LogoUrl),
             nameof(Project.ExternalDetailsJson), nameof(Project.ExternalLeaderName), nameof(Project.SubmitterIsLeader),
             nameof(Project.SubmitterRole), nameof(Project.SubmitterContribution), nameof(Project.ImplementationStartDate),
             nameof(Project.ImplementationEndDate))
@@ -70,8 +91,19 @@ internal static class VerificationProjectVersions
                 IsChanged(e, nameof(ProjectMember.Role), nameof(ProjectMember.Status), nameof(ProjectMember.PositionId), nameof(ProjectMember.LeftAt)));
         if (!relevantChange) return;
         await PrepareEditAsync(db, project.Id, ct);
-        if (await db.ProjectVerifications.AnyAsync(v => v.ProjectId == project.Id && (v.ProjectVersion ?? 1) == project.Version &&
-            (v.Status == ProjectVerificationStatus.Verified || v.Status == ProjectVerificationStatus.Failed), ct))
-            project.Version = checked(project.Version + 1);
+        var before = await Projects(db).AsNoTracking().SingleAsync(p => p.Id == project.Id, ct);
+        if (before.Status != ProjectStatus.Completed) return;
+        var old = await db.ProjectVersions.SingleOrDefaultAsync(v => v.ProjectId == project.Id && v.VersionNumber == before.Version, ct);
+        if (old == null)
+        {
+            db.ProjectVersions.Add(new ProjectVersion
+            {
+                ProjectId = before.Id, VersionNumber = before.Version, CreatedByUserId = before.CreatorId,
+                CreatedAt = DateTimeOffset.UtcNow, SnapshotJson = await CaptureAsync(db, before, ct)
+            });
+        }
+        project.Version = checked(before.Version + 1);
+        await db.SaveChangesAsync(ct);
+        await EnsureCurrentAsync(db, project.Id, actorId ?? project.CreatorId, ct);
     }
 }

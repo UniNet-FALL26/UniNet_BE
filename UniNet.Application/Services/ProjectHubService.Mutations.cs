@@ -61,9 +61,10 @@ public sealed partial class ProjectHubService
         }
         if (request.Details != null) SaveDetails(p, request.Details, now);
         if (request.Timeline != null) SaveTimeline(p, request.Timeline, now);
-        await VerificationProjectVersions.AdvanceIfChangedAsync(db, p, ct);
+        await VerificationProjectVersions.AdvanceIfChangedAsync(db, p, ct, actor.Id);
         p.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
+        if (p.Status == ProjectStatus.Completed) await VerificationProjectVersions.EnsureCurrentAsync(db, p.Id, actor.Id, ct);
         return p;
         }, ct);
         return await Response(p, actor.Id, ct);
@@ -88,7 +89,7 @@ public sealed partial class ProjectHubService
             if (kind == "documents") details.Documents = JsonSerializer.Serialize(files, Json);
             else details.Media = JsonSerializer.Serialize(files, Json);
             var now = DateTimeOffset.UtcNow; details.UpdatedAt = now; p.UpdatedAt = now;
-            await VerificationProjectVersions.AdvanceIfChangedAsync(db, p, ct);
+            await VerificationProjectVersions.AdvanceIfChangedAsync(db, p, ct, actor.Id);
             return p;
         }, ct);
         return await Response(project, actor.Id, ct);
@@ -174,7 +175,9 @@ public sealed partial class ProjectHubService
         var now = DateTimeOffset.UtcNow;
         p.Status = ProjectStatus.Completed; StampCompletion(p, now); p.UpdatedAt = now;
         await ExpirePending(id, now, ct, applicationsOnly: true);
-        await db.SaveChangesAsync(ct); return p;
+        await db.SaveChangesAsync(ct);
+        await VerificationProjectVersions.EnsureCurrentAsync(db, p.Id, actor.Id, ct);
+        return p;
         }, ct);
         return await Response(p, actor.Id, ct);
     }

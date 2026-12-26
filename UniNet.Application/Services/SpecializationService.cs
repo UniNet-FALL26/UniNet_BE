@@ -150,7 +150,7 @@ public sealed class SpecializationService(UniNetDbContext db)
                 await VerificationProjectVersions.PrepareEditAsync(db, projectId, ct);
             var item = await ValidateProjectAsync(db, request.SpecializationId, ct, required: true);
             project.SpecializationId = item!.Id; project.Specialization = item; project.UpdatedAt = DateTimeOffset.UtcNow;
-            await VerificationProjectVersions.AdvanceIfChangedAsync(db, project, ct);
+            await VerificationProjectVersions.AdvanceIfChangedAsync(db, project, ct, actor.ProfileId);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return SpecializationMapping.ToResponse(item)!;

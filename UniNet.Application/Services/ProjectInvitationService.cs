@@ -118,7 +118,7 @@ public sealed class ProjectInvitationService(UniNetDbContext db) : IProjectInvit
             member.LeftAt = null;
             member.UpdatedAt = now;
             invitation.Project.UpdatedAt = now;
-            await VerificationProjectVersions.AdvanceIfChangedAsync(db, invitation.Project, ct);
+            await VerificationProjectVersions.AdvanceIfChangedAsync(db, invitation.Project, ct, actor.Id);
 
             var requests = await db.ProjectJoinRequests.Where(r =>
                 r.Id != invitation.Id && r.ProjectId == invitation.ProjectId && r.UserId == invitation.UserId &&

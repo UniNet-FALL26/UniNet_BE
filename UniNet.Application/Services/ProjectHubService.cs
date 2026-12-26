@@ -104,7 +104,8 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
         if (canReadReport) query = query.Include(v => v.Assignments).ThenInclude(a => a.Report);
         var verification = await query
             .Where(v => v.ProjectId == id && (v.ProjectVersion ?? 1) == current.Version && v.Project.Version == current.Version &&
-                (v.Status == ProjectVerificationStatus.Verified || v.Status == ProjectVerificationStatus.Failed))
+                (v.Status == ProjectVerificationStatus.Verified || v.Status == ProjectVerificationStatus.Failed) &&
+                (v.ProjectVersionId.HasValue || !db.ProjectVersions.Any(r => r.ProjectId == id && r.VersionNumber == current.Version)))
             .OrderByDescending(v => v.FinalizedAt ?? v.SubmittedAt).ThenByDescending(v => v.CreatedAt).ThenBy(v => v.Id).FirstOrDefaultAsync(ct);
         if (verification == null || verification.Status != ProjectVerificationStatus.Verified)
             throw new ProjectException("VERIFIED_VERSION_NOT_AVAILABLE", "No finalized verified project result is available.", 404);
