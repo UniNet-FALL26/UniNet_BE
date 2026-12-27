@@ -129,6 +129,33 @@ public sealed partial class TransactionTests
     }
 
     [Fact]
+    public async Task PaymentPreservesNamedAssessorAndExistingOffGridReservation()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var window = await f.Db.VerificatorAvailabilities.SingleAsync();
+        window.CreatedAt = DateTimeOffset.UtcNow.AddDays(-1);
+        var start = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(2).AddHours(10).AddMinutes(30), TimeSpan.Zero);
+        f.Verification.ScheduledStartAt = start;
+        f.Verification.ScheduledEndAt = start.AddHours(1);
+        f.Verification.ReservedVerificatorUserId = window.UserId;
+        var other = new UniNet.Domain.Account
+        {
+            Email = "other-assessor@payment.test", Role = UniNet.Domain.AccountRole.Assessor,
+            Profile = new() { FullName = "Other assessor", Nickname = "Other assessor", VerificatorAvailabilities = [new()
+                { StartAt = window.StartAt, EndAt = window.EndAt, CreatedAt = window.CreatedAt.AddDays(-1) }] }
+        };
+        f.Db.Accounts.Add(other);
+        f.Db.AssessorSpecializations.Add(new() { Assessor = other.Profile!, SpecializationId = f.Project.SpecializationId!.Value });
+        await f.Db.SaveChangesAsync();
+        var checkout = await f.CheckoutAsync();
+        f.Provider.WebhookResult = FakeProvider.Result(checkout.ProviderOrderCode!, 37000, PaymentStatus.Success);
+        await f.Service.HandlePayOSWebhookAsync(default);
+        Assert.Equal(VerificationBookingStatus.Confirmed, f.Verification.BookingStatus);
+        Assert.Equal(start, f.Verification.ScheduledStartAt);
+        Assert.Equal(window.UserId, (await f.Db.VerificationAssignments.SingleAsync()).AssignedToUserId);
+    }
+
+    [Fact]
     public async Task ConfirmationAssignsEarliestMatchingAvailableAssessorAndAdminCanReplace()
     {
         await using var f = await Fixture.CreateAsync();
