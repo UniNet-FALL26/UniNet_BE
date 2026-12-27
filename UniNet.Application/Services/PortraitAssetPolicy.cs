@@ -21,4 +21,18 @@ public static class PortraitAssetPolicy
         if (IsManaged(url) && Uri.TryCreate(url, UriKind.Absolute, out var uri) && Uri.UnescapeDataString(uri.AbsolutePath).Contains("/uninet/portfolio/portraits/", StringComparison.OrdinalIgnoreCase))
             await Retain(db, accountId, url, previous, ct);
     }
+
+    public static async Task RetainStaffAvatar(UniNetDbContext db, Guid accountId, string? url, string? previous, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(url) || url.Trim() == previous || !IsManaged(url)) return;
+        var normalizedUrl = url.Trim();
+        // The Dashboard uploads ordinary cropped photos via POST /api/images, not the AI portrait flow.
+        // Require the exact server-recorded URL, owner and image type; a Cloudinary URL alone is not proof of ownership.
+        if (await db.UploadedFiles.AnyAsync(x => x.Url == normalizedUrl && x.OwnerAccountId == accountId &&
+            x.ResourceType == "image" && (x.Format == "jpg" || x.Format == "png" || x.Format == "webp"), ct))
+            return;
+
+        // Keep the existing retention/ownership rules for managed AI portraits.
+        await Retain(db, accountId, normalizedUrl, previous, ct);
+    }
 }

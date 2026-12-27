@@ -182,6 +182,62 @@ public sealed class PortfolioHttpTests
         Assert.Equal(2, server.Uploads);
     }
 
+    [Theory]
+    [InlineData(AccountRole.Admin)]
+    [InlineData(AccountRole.Accountant)]
+    [InlineData(AccountRole.Verifier)]
+    [InlineData(AccountRole.Moderator)]
+    public async Task StaffCanSaveOwnSharedImageUploadButNotAnotherAccountsImageOrDocument(AccountRole role)
+    {
+        await using var server = await TestApi.Start();
+        var staff = new Account
+        {
+            Email = "staff@fixture.test", Role = role, Status = AccountStatus.Active,
+            Profile = new() { FullName = "Staff", Nickname = "Staff", IsVerified = true }
+        };
+        await using (var scope = server.Scope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<UniNetDbContext>();
+            db.Accounts.Add(staff);
+            await db.SaveChangesAsync();
+        }
+        using var client = server.Client(staff.Id, role.ToString());
+        using var student = server.Client(server.OwnerId);
+        static async Task<ImageUploadResult> Upload(HttpClient client, byte[] bytes, string name)
+        {
+            using var body = new MultipartFormDataContent();
+            body.Add(new ByteArrayContent(bytes), "file", name);
+            using var response = await client.PostAsync("api/images", body);
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<ImageUploadResult>())!;
+        }
+        var own = await Upload(client, PortraitFixture.Png, "avatar.png");
+        var foreign = await Upload(student, PortraitFixture.Png, "avatar.png");
+        var document = await Upload(client, Encoding.ASCII.GetBytes("%PDF-1.7\nfixture\n%%EOF"), "file.pdf");
+        var payload = new StaffProfileRequest("Updated staff", "Staff", own.ImageUrl, "Bio", null, null, null);
+        using var saved = await client.PutAsJsonAsync("api/profile/staff", payload);
+        saved.EnsureSuccessStatusCode();
+        var account = (await saved.Content.ReadFromJsonAsync<AccountResponse>())!;
+        Assert.Equal(own.ImageUrl, account.Profile!.AvatarUrl);
+        Assert.Equal(role, account.Role);
+        Assert.True(account.Profile.IsVerified);
+
+        foreach (var invalid in new[] { foreign.ImageUrl, document.ImageUrl, own.ImageUrl + "?forged=1",
+            $"https://res.cloudinary.com/fixture/image/upload/v1/uninet/images/{staff.Id:N}/{Guid.NewGuid():N}.png" })
+        {
+            using var denied = await client.PutAsJsonAsync("api/profile/staff", payload with { FullName = "Must not save", AvatarUrl = invalid });
+            Assert.Equal(HttpStatusCode.BadRequest, denied.StatusCode);
+            Assert.Contains("INVALID_PORTRAIT_ASSET", await denied.Content.ReadAsStringAsync());
+        }
+        using var forbidden = await student.PutAsJsonAsync("api/profile/staff", payload);
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        await using var readScope = server.Scope();
+        var persisted = await readScope.ServiceProvider.GetRequiredService<UniNetDbContext>()
+            .UserProfiles.SingleAsync(x => x.AccountId == staff.Id);
+        Assert.Equal(own.ImageUrl, persisted.AvatarUrl);
+        Assert.Equal("Updated staff", persisted.FullName);
+    }
+
     [Fact]
     public async Task SharedUploadEndpointRejectsDocumentWithMismatchedMimeBeforeCloudinary()
     {
