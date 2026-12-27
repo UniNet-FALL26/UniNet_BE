@@ -25,10 +25,13 @@ public sealed class ProjectHubController(ProjectHubService projects, ICommunityS
         => projects.PeopleAsync(AccountId, q, ct);
     [HttpGet("{id:guid}"), Authorize(Roles = "Student,Partner")]
     public Task<HubProject> Get(Guid id, CancellationToken ct) => projects.GetAsync(id, AccountId, ct);
-    [HttpGet("{id:guid}/versions"), Authorize(Roles = "Student")]
+    [HttpGet("{id:guid}/versions"), Authorize(Roles = "Student,Assessor")]
     public Task<ProjectVersionHistory> Versions(Guid id, [FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
         => projects.VersionsAsync(id, AccountId, page, pageSize, ct);
-    [HttpGet("{id:guid}/versions/{version:int}/changes"), Authorize(Roles = "Student")]
+    [HttpGet("{id:guid}/versions/{version:int}"), Authorize(Roles = "Student,Partner,Admin,Assessor")]
+    public Task<ProjectVersionDetail> VersionDetail(Guid id, int version, CancellationToken ct)
+        => projects.VersionDetailAsync(id, version, AccountId, ct);
+    [HttpGet("{id:guid}/versions/{version:int}/changes"), Authorize(Roles = "Student,Assessor")]
     public Task<ProjectVersionComparison> VersionChanges(Guid id, int version, CancellationToken ct)
         => projects.VersionChangesAsync(id, version, AccountId, ct);
     [HttpGet("{id:guid}/verified-version"), Authorize(Roles = "Partner")]

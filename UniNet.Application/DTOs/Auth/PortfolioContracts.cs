@@ -13,6 +13,8 @@ public sealed record PortfolioProject
 {
     public Guid? ProjectId { get; init; }
     public int? Version { get; init; }
+    public Guid? ProjectVersionId { get; init; }
+    public int? CurrentVersion { get; init; }
     public string? PersonalContribution { get; init; }
     public string? Role { get; init; }
     public DateTimeOffset? CompletedAt { get; init; }

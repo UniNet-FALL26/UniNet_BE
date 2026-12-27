@@ -111,7 +111,7 @@ public sealed class ProjectJoinRequestService(UniNetDbContext db) : IProjectJoin
             if (await MemberCountAsync(request.Project, ct) + 1 >= request.Project.MemberTarget)
                 request.Project.RecruitmentStatus = RecruitmentStatus.Full;
             request.Project.UpdatedAt = now;
-            await VerificationProjectVersions.AdvanceIfChangedAsync(db, request.Project, ct);
+            await VerificationProjectVersions.AdvanceIfChangedAsync(db, request.Project, ct, actor.Id);
 
             var invitations = await db.ProjectJoinRequests.Where(i => i.RequestType == ProjectRequestType.Invite).Where(i =>
                 i.ProjectId == request.ProjectId && i.UserId == request.UserId &&

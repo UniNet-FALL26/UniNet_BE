@@ -114,6 +114,7 @@ public sealed partial class UniNetDbContext(DbContextOptions<UniNetDbContext> op
     public DbSet<Skill> Skills => Set<Skill>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<Project> Projects => Set<Project>();
+    public DbSet<ProjectVersion> ProjectVersions => Set<ProjectVersion>();
     public DbSet<ProjectDetail> ProjectDetails => Set<ProjectDetail>();
     public DbSet<ProjectRecruitment> ProjectRecruitments => Set<ProjectRecruitment>();
     public DbSet<ProjectPersonalReview> ProjectPersonalReviews => Set<ProjectPersonalReview>();
@@ -826,11 +827,29 @@ public sealed partial class UniNetDbContext(DbContextOptions<UniNetDbContext> op
             e.HasIndex(x => new { x.StudentUserId, x.AppliedAt });
             e.HasIndex(x => new { x.StudentUserId, x.JobId }).IsUnique().HasFilter("\"Status\" <> 4");
         });
+        model.Entity<ProjectVersion>(e =>
+        {
+            e.ToTable("ProjectVersions", t => t.HasCheckConstraint("CK_ProjectVersions_Number", "\"VersionNumber\" >= 1"));
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => new { x.ProjectId, x.VersionNumber }).IsUnique();
+            e.HasAlternateKey(x => new { x.Id, x.ProjectId, x.VersionNumber });
+            e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<UserProfile>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.SnapshotJson).HasColumnType("jsonb").IsRequired();
+            foreach (var property in e.Metadata.GetProperties())
+                property.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Throw);
+        });
         model.Entity<ProjectVerification>(e =>
         {
+            e.HasOne<ProjectVersion>().WithMany()
+                .HasForeignKey(x => new { x.ProjectVersionId, x.ProjectId, x.ProjectVersion })
+                .HasPrincipalKey(x => new { x.Id, x.ProjectId, x.VersionNumber }).OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_ProjectVerifications_ProjectVersions_Release");
+            e.HasIndex(x => new { x.ProjectVersionId, x.ProjectId, x.ProjectVersion }).HasDatabaseName("IX_ProjectVerifications_Release");
             e.ToTable("ProjectVerifications", t =>
             {
                 t.HasCheckConstraint("CK_ProjectVerifications_ProjectVersion", "\"ProjectVersion\" IS NULL OR \"ProjectVersion\" >= 1");
+                t.HasCheckConstraint("CK_ProjectVerifications_ReleaseNumber", "\"ProjectVersionId\" IS NULL OR \"ProjectVersion\" IS NOT NULL");
                 t.HasCheckConstraint("CK_ProjectVerifications_Status", "\"Status\" BETWEEN 0 AND 3");
                 t.HasCheckConstraint("CK_ProjectVerifications_BookingStatus", "\"BookingStatus\" BETWEEN 0 AND 5");
                 t.HasCheckConstraint("CK_ProjectVerifications_Reservation", "\"BookingStatus\" NOT IN (1, 2) OR (\"ReservationId\" IS NOT NULL AND \"ReservedUntil\" IS NOT NULL AND \"ScheduledStartAt\" IS NOT NULL AND \"ScheduledEndAt\" IS NOT NULL AND \"ScheduledEndAt\" > \"ScheduledStartAt\")");

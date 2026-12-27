@@ -54,8 +54,9 @@ public sealed class PortfolioProjectReferenceTests
         Assert.Null(Assert.Single((await service.ApplicationSnapshot(account.Id, default)).Portfolio.Projects).Verification);
         await Assert.ThrowsAsync<AuthException>(() => service.Save(account.Id, request with { Projects = [request.Projects[0], request.Projects[0]] }, default));
         var package = new Package { Id = Guid.NewGuid(), Code = "VERIFY", Name = "Verification", Type = PackageType.Verification, Role = TargetRole.Student, IsActive = true, Price = 15000 };
-        // Existing requests were created before version tracking and may have no snapshot.
-        var verification = new ProjectVerification { Id = Guid.NewGuid(), Project = project, ProjectVersion = null, RequestByUser = owner.Profile!, Package = package, Status = ProjectVerificationStatus.Pending };
+        // Certification is tied to the immutable release selected by the student.
+        var release = await db.ProjectVersions.SingleAsync(v => v.ProjectId == project.Id);
+        var verification = new ProjectVerification { Id = Guid.NewGuid(), Project = project, ProjectVersion = 1, ProjectVersionId = release.Id, ProjectSnapshotJson = release.SnapshotJson, RequestByUser = owner.Profile!, Package = package, Status = ProjectVerificationStatus.Pending };
         db.ProjectVerifications.Add(verification);
         await db.SaveChangesAsync();
         Assert.Null(Assert.Single((await service.Read(account.Profile.Id, null, default)).Portfolio.Projects).Verification);
@@ -95,8 +96,9 @@ public sealed class PortfolioProjectReferenceTests
         verification.FinalizedAt = originalFinalizedAt;
         await db.SaveChangesAsync();
         // A new pending attempt does not erase the last official portfolio result.
-        db.ProjectVerifications.Add(new ProjectVerification { Project = project, ProjectVersion = project.Version, RequestByUser = owner.Profile!,
-            Package = package, Status = ProjectVerificationStatus.Pending, SubmittedAt = DateTimeOffset.UtcNow.AddHours(1) });
+        var pending = new ProjectVerification { Project = project, ProjectVersion = project.Version, ProjectVersionId = release.Id, RequestByUser = owner.Profile!,
+            Package = package, Status = ProjectVerificationStatus.Pending, SubmittedAt = DateTimeOffset.UtcNow.AddHours(1) };
+        db.ProjectVerifications.Add(pending);
         await db.SaveChangesAsync();
         Assert.Equal(passed, Assert.Single((await service.Me(account.Id, default)).Portfolio.Projects).Verification);
         if (!creator)
@@ -108,35 +110,55 @@ public sealed class PortfolioProjectReferenceTests
             project.Members.Single().Status = ProjectMemberStatus.Active;
             await db.SaveChangesAsync();
         }
-        project.Title = "Updated source";
-        project.LogoUrl = "https://example.test/project-after.png";
+        pending.Status = ProjectVerificationStatus.Cancelled;
         await db.SaveChangesAsync();
-        Assert.Equal("Updated source", Assert.Single((await service.Me(account.Id, default)).Portfolio.Projects).Title);
-        Assert.Equal(project.LogoUrl, Assert.Single((await service.Me(account.Id, default)).Portfolio.Projects).CoverUrl);
-        // A newly edited v2 has no v2 verification. Keep the owner's selection,
-        // but never publish v1's verification as a result for v2.
-        project.Version = 2;
-        await db.SaveChangesAsync();
+        var updated = await hub.UpdateAsync(project.Id, owner.Id, new UniNet.Application.DTOs.Projects.UpdateHubProjectRequest
+        { Title = "Updated source", LogoUrl = "https://example.test/project-after.png" }, default);
+        Assert.Equal(2, updated.Version);
         var retained = Assert.Single((await service.Me(account.Id, default)).Portfolio.Projects);
-        Assert.Equal(2, retained.Version);
-        Assert.Null(retained.Verification);
+        Assert.Equal("Source title", retained.Title);
+        Assert.Equal("https://example.test/project-before.png", retained.CoverUrl);
+        Assert.Equal(1, retained.Version);
+        Assert.Equal(passed, retained.Verification);
         var currentPublic = Assert.Single((await service.Read(account.Profile!.Id, null, default)).Portfolio.Projects);
         var currentSnapshot = Assert.Single((await service.ApplicationSnapshot(account.Id, default)).Portfolio.Projects);
         Assert.Equal(project.Id, currentPublic.ProjectId);
         Assert.Equal(project.Id, currentSnapshot.ProjectId);
-        Assert.Equal(2, currentPublic.Version);
-        Assert.Equal(2, currentSnapshot.Version);
-        Assert.Null(currentPublic.Verification);
-        Assert.Null(currentSnapshot.Verification);
+        Assert.Equal(1, currentPublic.Version);
+        Assert.Equal(1, currentSnapshot.Version);
+        Assert.Equal(passed, currentPublic.Verification);
+        Assert.Equal(passed, currentSnapshot.Verification);
         Assert.Null(Assert.Single(await service.EligibleProjectList(account.Id, default)).Verification);
         var v2 = await hub.VersionsAsync(project.Id, account.Id, 1, 20, default);
         Assert.Equal(new[] { 2, 1 }, v2.Items.Select(x => x.Version));
         Assert.Equal("NotVerified", v2.Items[0].VerificationStatus);
         var comparison = await hub.VersionChangesAsync(project.Id, 2, account.Id, default);
         Assert.Equal(1, comparison.PreviousVersion);
-        Assert.False(comparison.ComparisonAvailable);
-        Assert.Empty(comparison.Changes);
+        Assert.True(comparison.ComparisonAvailable);
+        Assert.Contains(comparison.Changes, x => x.Field == "title");
         Assert.Equal(project.Title, comparison.Project.Title);
+        var viewed = await hub.VersionDetailAsync(project.Id, 1, outsider.Id, default);
+        Assert.Equal("Source title", viewed.Project.Title);
+        Assert.Equal(passed, viewed.Verification);
+        await Assert.ThrowsAsync<ProjectException>(() => hub.VersionChangesAsync(project.Id, 1, outsider.Id, default));
+        var partner = new Account { Email = "partner-version@example.com", Role = AccountRole.Partner, Profile = new UserProfile { FullName = "Partner", Nickname = "Partner" } };
+        var admin = new Account { Email = "admin-version@example.com", Role = AccountRole.Admin, Profile = new UserProfile { FullName = "Admin", Nickname = "Admin" } };
+        var assessor = new Account { Email = "assessor-version@example.com", Role = AccountRole.Assessor, Profile = new UserProfile { FullName = "Assessor", Nickname = "Assessor" } };
+        db.Accounts.AddRange(partner, admin, assessor);
+        await db.SaveChangesAsync();
+        foreach (var viewer in new[] { partner, admin })
+        {
+            Assert.Equal("Source title", (await hub.VersionDetailAsync(project.Id, 1, viewer.Id, default)).Project.Title);
+            await Assert.ThrowsAsync<ProjectException>(() => hub.VersionChangesAsync(project.Id, 1, viewer.Id, default));
+        }
+        await Assert.ThrowsAsync<ProjectException>(() => hub.VersionChangesAsync(project.Id, 2, assessor.Id, default));
+        db.VerificationAssignments.Add(new VerificationAssignment { ProjectVerificationId = verification.Id,
+            AssignedToUserId = assessor.Profile!.Id, Status = VerificationAssignmentStatus.Completed, AssignedAt = DateTimeOffset.UtcNow });
+        await db.SaveChangesAsync();
+        Assert.True((await hub.VersionChangesAsync(project.Id, 2, assessor.Id, default)).ComparisonAvailable);
+        var selectedV2 = await service.Save(account.Id, request with { Projects = [request.Projects[0] with { Version = 2 }] }, default);
+        Assert.Equal("Updated source", Assert.Single(selectedV2.Portfolio.Projects).Title);
+        Assert.Null(Assert.Single(selectedV2.Portfolio.Projects).Verification);
         project.Status = ProjectStatus.Active;
         await db.SaveChangesAsync();
         Assert.Empty((await service.Me(account.Id, default)).Portfolio.Projects);

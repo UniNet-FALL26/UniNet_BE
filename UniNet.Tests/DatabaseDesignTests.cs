@@ -10,6 +10,23 @@ namespace UniNet.Tests;
 public sealed class DatabaseDesignTests
 {
     [Fact]
+    public void ProjectVersionMigrationUsesPhysicalUserTableAndForeignKeyNames()
+    {
+        using var db = new UniNetDbContext(new DbContextOptionsBuilder<UniNetDbContext>()
+            .UseNpgsql("Host=localhost;Database=model_test;Username=postgres").Options);
+        var model = db.GetService<IDesignTimeModel>().Model;
+        var release = model.FindEntityType(typeof(UniNet.Domain.Entities.ProjectVersion))!;
+        var sql = Assert.IsType<Microsoft.EntityFrameworkCore.Migrations.Operations.SqlOperation>(
+            Assert.Single(new UniNet.Infrastructure.Data.Migrations.AddProjectVersionSnapshots().UpOperations)).Sql;
+        foreach (var fk in release.GetForeignKeys())
+        {
+            Assert.Contains($"REFERENCES \"{fk.PrincipalEntityType.GetTableName()}\"", sql);
+            Assert.Contains($"CONSTRAINT \"{fk.GetConstraintName()}\"", sql);
+        }
+        Assert.DoesNotContain("REFERENCES \"UserProfiles\"", sql);
+        Assert.Contains("REFERENCES \"Users\" (\"Id\")", sql);
+    }
+    [Fact]
     public void SkillsUseExactlyFourCategories()
     {
         Assert.Equal(new[] { "Frontend", "Backend", "Design", "ToolsAndOther" }, Enum.GetNames<SkillCategory>());

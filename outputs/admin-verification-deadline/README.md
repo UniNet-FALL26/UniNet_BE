@@ -5,14 +5,16 @@ Hai bản vá giao diện được tạo từ source hiện tại của các rep
 
 ## Áp dụng
 
-Deploy BE trước (các trường mới tương thích ngược), sau đó từ thư mục `D:\SEP490\UniNet_BE` chạy:
+Có thể áp dụng bản vá FE/Dashboard trước khi BE deploy. Tuy nhiên các trường dữ liệu mới chỉ xuất hiện khi BE đã deploy bản cập nhật. Các lệnh dưới đây sử dụng đường dẫn tuyệt đối, chạy được trong CMD hoặc PowerShell.
 
-```powershell
-git -C ../UniNet_Dashboard apply --check "$PWD/outputs/admin-verification-deadline/UniNet_Dashboard-verification-deadline.patch"
-git -C ../UniNet_Dashboard apply "$PWD/outputs/admin-verification-deadline/UniNet_Dashboard-verification-deadline.patch"
-git -C ../UniNet_FE apply --check "$PWD/outputs/admin-verification-deadline/UniNet_FE-verification-deadline.patch"
-git -C ../UniNet_FE apply "$PWD/outputs/admin-verification-deadline/UniNet_FE-verification-deadline.patch"
+```text
+git -C "D:\SEP490\UniNet_Dashboard" apply --check "D:\SEP490\UniNet_BE\outputs\admin-verification-deadline\UniNet_Dashboard-verification-deadline.patch"
+git -C "D:\SEP490\UniNet_Dashboard" apply "D:\SEP490\UniNet_BE\outputs\admin-verification-deadline\UniNet_Dashboard-verification-deadline.patch"
+git -C "D:\SEP490\UniNet_FE" apply --check "D:\SEP490\UniNet_BE\outputs\admin-verification-deadline\UniNet_FE-verification-deadline.patch"
+git -C "D:\SEP490\UniNet_FE" apply "D:\SEP490\UniNet_BE\outputs\admin-verification-deadline\UniNet_FE-verification-deadline.patch"
 ```
+
+Lệnh `--check` chỉ kiểm tra, không chỉnh sửa source. Nếu không có lỗi, chạy lệnh `apply` không có `--check` rồi xem `git status --short` trong repository tương ứng.
 
 Nếu source đã thay đổi và apply --check lỗi, cần đối chiếu lại, không ép ghi đè.
 

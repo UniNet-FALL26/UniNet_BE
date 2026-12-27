@@ -98,10 +98,10 @@ public sealed partial class ProjectVerificationTests
         Assert.Equal((short)ProjectStatus.Completed, edited.Status);
         Assert.Equal(2, edited.Version);
         Assert.Null(edited.Verification);
-        Assert.Equal(2, (await hub.UpdateAsync(f.Project.Id, f.Owner.Id,
+        Assert.Equal(3, (await hub.UpdateAsync(f.Project.Id, f.Owner.Id,
             new UpdateHubProjectRequest { Description = "A revised project description" }, default)).Version);
         var history = await hub.VersionsAsync(f.Project.Id, f.Owner.Id, 1, 20, default);
-        Assert.Equal(new[] { 2, 1 }, history.Items.Select(v => v.Version));
+        Assert.Equal(new[] { 3, 2, 1 }, history.Items.Select(v => v.Version));
         Assert.Equal("NotVerified", history.Items[0].VerificationStatus);
         var changes = await hub.VersionChangesAsync(f.Project.Id, 2, f.Owner.Id, default);
         Assert.Contains(changes.Changes, c => c.Field == "title" && c.After!.GetValue<string>() == update.Title);
@@ -121,7 +121,9 @@ public sealed partial class ProjectVerificationTests
         var data = await PrepareFinalReportAsync(f);
         await new ReportService(f.Db).SubmitAsync(data.Staff.AccountId, FinalReport(data.Assignment));
         var legacy = await f.Db.ProjectVerifications.SingleAsync(v => v.Id == data.Case);
-        legacy.ProjectVersion = null;
+        // Historical cases with an actual snapshot are linked to v1 by the migration.
+        Assert.Equal(1, legacy.ProjectVersion);
+        Assert.NotNull(legacy.ProjectVersionId);
         await f.Db.SaveChangesAsync();
         var hub = new ProjectHubService(f.Db);
         var initial = await hub.GetAsync(f.Project.Id, f.Owner.Id, default);

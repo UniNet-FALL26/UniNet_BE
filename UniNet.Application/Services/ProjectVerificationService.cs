@@ -35,14 +35,15 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
             (leader.Account.Role == AccountRole.Partner && package.Role == TargetRole.Company),
             "INVALID_PACKAGE_ROLE", "The package is not available for your account role.");
 
+        var version = await VerificationProjectVersions.EnsureCurrentAsync(db, project.Id, leader.Id, ct);
         var now = DateTimeOffset.UtcNow;
         var verification = new ProjectVerification
         {
             Id = Guid.NewGuid(), ProjectId = project.Id, Project = project,
-            ProjectVersion = project.Version,
+            ProjectVersion = version.VersionNumber, ProjectVersionId = version.Id,
             AssessmentRubricJson = ProjectAssessmentPolicy.CurrentSnapshot(),
-            ProjectSnapshotJson = await VerificationProjectVersions.CaptureAsync(db, project, ct),
-            ProjectSnapshotCapturedAt = now,
+            ProjectSnapshotJson = version.SnapshotJson,
+            ProjectSnapshotCapturedAt = version.CreatedAt,
             RequestByUserId = leader.Id, RequestByUser = leader, PackageId = package.Id, Package = package,
             Status = ProjectVerificationStatus.Pending, SubmittedAt = now, CreatedAt = now, UpdatedAt = now
         };

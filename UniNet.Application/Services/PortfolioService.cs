@@ -136,7 +136,9 @@ public sealed class PortfolioService(UniNetDbContext db)
         var catalog = await Catalog(ct);
         var skills = ReferenceSkills(request.Skills, catalog);
         var p = await Own(accountId, ct);
+        await using var versionTransaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable, ct);
         await ValidateProjectReferences(p, request.Projects, ct);
+        var selectedProjects = await PinProjectsAsync(p, request.Projects, ct);
         foreach (var url in request.Projects.Where(x => !x.ProjectId.HasValue).Select(x => x.CoverUrl).Concat(request.Articles.Select(x => x.CoverUrl)).Concat(request.Certificates.Select(x => x.LogoUrl)))
             await PortraitAssetPolicy.RetainReference(db, accountId, url, null, ct);
         if (presentation is not null)
@@ -163,13 +165,14 @@ public sealed class PortfolioService(UniNetDbContext db)
         var changes = JsonSerializer.SerializeToNode(new Basic(request.Location, request.Availability, request.ContactEmail, request.CvUrl, request.Articles, request.YearsOfExperience, request.Gpa, interests), Json)!.AsObject();
         foreach (var property in changes) basic[property.Key] = property.Value?.DeepClone();
         c.BasicInfoJson = basic.ToJsonString(Json);
-        c.SkillsJson = JsonSerializer.Serialize(skills, Json); c.ProjectsJson = JsonSerializer.Serialize(request.Projects.Select(x => x.ProjectId.HasValue ? new PortfolioProject { ProjectId = x.ProjectId, PersonalContribution = x.PersonalContribution, Featured = x.Featured } : x with { Verification = null, Role = null, CompletedAt = null }), Json);
+        c.SkillsJson = JsonSerializer.Serialize(skills, Json); c.ProjectsJson = JsonSerializer.Serialize(selectedProjects, Json);
         c.ExperienceJson = JsonSerializer.Serialize(request.Experience, Json); c.EducationJson = JsonSerializer.Serialize(request.Education, Json);
         c.CertificatesJson = JsonSerializer.Serialize(request.Certificates, Json);
         if (request.Activities is not null) c.ActivitiesJson = JsonSerializer.Serialize(request.Activities, Json);
         if (request.Languages is not null) c.LanguagesJson = JsonSerializer.Serialize(request.Languages, Json);
         c.SocialLinksJson = JsonSerializer.Serialize(request.SocialLinks, Json); c.UpdatedAt = DateTimeOffset.UtcNow;
         await db.SaveChangesAsync(ct);
+        await versionTransaction.CommitAsync(ct);
         return await Map(p, true, catalog, ct);
     }
 
@@ -188,15 +191,88 @@ public sealed class PortfolioService(UniNetDbContext db)
             throw new AuthException("PROJECT_NOT_ELIGIBLE", "Only completed projects you created or actively participate in can be added.", 400);
     }
 
+    private async Task<PortfolioProject[]> PinProjectsAsync(UserProfile profile, PortfolioProject[] items, CancellationToken ct)
+    {
+        var previous = (Decode<PortfolioProject[]>(profile.CareerProfile?.ProjectsJson) ?? []).Where(x => x.ProjectId.HasValue).ToLookup(x => x.ProjectId!.Value);
+        var result = new List<PortfolioProject>();
+        foreach (var incoming in items)
+        {
+            var item = incoming;
+            if (item.ProjectId is not Guid id)
+            {
+                result.Add(item with { ProjectVersionId = null, Version = null, Verification = null, Role = null, CompletedAt = null });
+                continue;
+            }
+            if (item.ProjectVersionId == null && item.Version == null && previous[id].FirstOrDefault() is { } pinned)
+                item = item with { ProjectVersionId = pinned.ProjectVersionId, Version = pinned.Version };
+            var current = await db.Projects.AsNoTracking().SingleAsync(p => p.Id == id, ct);
+            var requested = item.Version ?? current.Version;
+            ProjectVersion? release;
+            if (item.ProjectVersionId is Guid releaseId)
+                release = await db.ProjectVersions.AsNoTracking().SingleOrDefaultAsync(v => v.Id == releaseId && v.ProjectId == id, ct);
+            else if (requested == current.Version)
+                release = await VerificationProjectVersions.EnsureCurrentAsync(db, id, profile.Id, ct);
+            else
+                release = await db.ProjectVersions.AsNoTracking().SingleOrDefaultAsync(v => v.ProjectId == id && v.VersionNumber == requested, ct);
+            if (release == null || (item.Version.HasValue && release.VersionNumber != item.Version.Value))
+                throw new AuthException("PROJECT_VERSION_NOT_FOUND", "The selected version does not belong to this project or is unavailable.", 400);
+            result.Add(new PortfolioProject { ProjectId = id, ProjectVersionId = release.Id, Version = release.VersionNumber,
+                PersonalContribution = item.PersonalContribution, Featured = item.Featured });
+        }
+        return result.ToArray();
+    }
+
     private async Task<PortfolioProject[]> ResolveProjects(UserProfile profile, CancellationToken ct)
     {
         var items = Decode<PortfolioProject[]>(profile.CareerProfile?.ProjectsJson) ?? [];
         var ids = items.Where(x => x.ProjectId.HasValue).Select(x => x.ProjectId!.Value).Distinct().ToArray();
         var projects = ids.Length == 0 ? new Dictionary<Guid, PortfolioProject>() : await LoadProjects(profile.Id, ids, ct);
-        return items.Where(x => !x.ProjectId.HasValue || projects.ContainsKey(x.ProjectId.Value))
-            .Select(x => x.ProjectId.HasValue
-                ? projects[x.ProjectId.Value] with { Featured = x.Featured, PersonalContribution = x.PersonalContribution }
-                : x with { Verification = null, Role = null, CompletedAt = null }).ToArray();
+        var versionIds = items.Where(x => x.ProjectVersionId.HasValue).Select(x => x.ProjectVersionId!.Value).Distinct().ToArray();
+        var numbers = items.Where(x => x.ProjectId.HasValue && x.Version.HasValue).Select(x => x.Version!.Value).Distinct().ToArray();
+        var releases = await db.ProjectVersions.AsNoTracking()
+            .Where(v => versionIds.Contains(v.Id) || (ids.Contains(v.ProjectId) && numbers.Contains(v.VersionNumber)))
+            .ToDictionaryAsync(v => v.Id, ct);
+        var byNumber = releases.Values.ToDictionary(v => (v.ProjectId, v.VersionNumber));
+        var summaries = await ProjectVerificationSummaries.LoadVersionsAsync(db, releases.Keys.ToArray(), true, ct);
+        var result = new List<PortfolioProject>();
+        foreach (var item in items)
+        {
+            if (item.ProjectId is not Guid projectId)
+            {
+                result.Add(item with { ProjectVersionId = null, Verification = null, Role = null, CompletedAt = null });
+                continue;
+            }
+            if (!projects.TryGetValue(projectId, out var current)) continue;
+            ProjectVersion? release;
+            if (item.ProjectVersionId is Guid versionId)
+                release = releases.GetValueOrDefault(versionId);
+            else if (item.Version is int number)
+                release = byNumber.GetValueOrDefault((projectId, number));
+            else
+                release = null;
+            if (release == null)
+            {
+                // Legacy references are pinned by number during migration. The current
+                // release can be read until its pre-edit snapshot is materialized.
+                if (!item.ProjectVersionId.HasValue && (!item.Version.HasValue || item.Version == current.Version))
+                    result.Add(current with { Featured = item.Featured, PersonalContribution = item.PersonalContribution });
+                continue;
+            }
+            if (release.ProjectId != projectId || (item.Version.HasValue && item.Version != release.VersionNumber)) continue;
+            var snapshot = VerificationProjectVersions.Read(release);
+            result.Add(new PortfolioProject
+            {
+                ProjectId = projectId, ProjectVersionId = release.Id, Version = release.VersionNumber, CurrentVersion = current.Version,
+                Title = snapshot.Title, Description = snapshot.Description, CoverUrl = snapshot.LogoUrl,
+                Type = snapshot.ProjectField, Technologies = snapshot.Technologies ?? [],
+                Role = snapshot.Members.FirstOrDefault(m => m.UserId == profile.Id && m.Status == ProjectMemberStatus.Active)?.Role
+                    ?? (snapshot.OwnerUserId == profile.Id ? snapshot.ExternalDetails?.SubmitterRole ?? snapshot.Leader?.Role : null),
+                CompletedAt = snapshot.Details?.CompletedAt,
+                Verification = summaries.GetValueOrDefault(release.Id), Featured = item.Featured,
+                PersonalContribution = item.PersonalContribution
+            });
+        }
+        return result.ToArray();
     }
 
     private async Task<Dictionary<Guid, PortfolioProject>> LoadProjects(Guid userId, Guid[]? ids, CancellationToken ct)
@@ -208,11 +284,13 @@ public sealed class PortfolioService(UniNetDbContext db)
             .AsSplitQuery().ToListAsync(ct);
         var summaries = await ProjectVerificationSummaries.LoadAsync(db, projects.Select(x => x.Id).ToArray(),
             finalizedOnly: true, ct);
+        var projectIds = projects.Select(x => x.Id).ToArray();
+        var releaseIds = await db.ProjectVersions.AsNoTracking().Where(v => projectIds.Contains(v.ProjectId) && db.Projects.Any(p => p.Id == v.ProjectId && p.Version == v.VersionNumber)).ToDictionaryAsync(v => v.ProjectId, v => v.Id, ct);
         return projects.OrderByDescending(x => x.CompletedAt).ThenBy(x => x.Id).ToDictionary(x => x.Id, x =>
         {
             return new PortfolioProject
             {
-                ProjectId = x.Id, Version = x.Version, Title = x.Title, Description = x.Description, CoverUrl = x.LogoUrl, Type = x.ProjectField,
+                ProjectId = x.Id, ProjectVersionId = releaseIds.TryGetValue(x.Id, out var releaseId) ? releaseId : null, Version = x.Version, CurrentVersion = x.Version, Title = x.Title, Description = x.Description, CoverUrl = x.LogoUrl, Type = x.ProjectField,
                 Technologies = ProjectHubService.Technologies(x.Technologies).OrderBy(n => n).ToArray(),
                 Role = x.Members.FirstOrDefault(m => m.UserId == userId && m.Status == ProjectMemberStatus.Active)?.Role ?? x.SubmitterRole,
                 CompletedAt = x.CompletedAt,

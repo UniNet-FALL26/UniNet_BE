@@ -65,10 +65,14 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
         await CreditCommissionAsync(verification, accountId, now, ct);
         if (verification.ProjectSnapshotJson == null)
         {
-            var project = await VerificationProjectVersions.Projects(db).AsNoTracking()
-                .SingleAsync(p => p.Id == verification.ProjectId, ct);
-            verification.ProjectSnapshotJson = await VerificationProjectVersions.CaptureAsync(db, project, ct);
-            verification.ProjectSnapshotCapturedAt = now;
+            var project = await db.Projects.AsNoTracking().SingleAsync(p => p.Id == verification.ProjectId, ct);
+            Require(project.Version == (verification.ProjectVersion ?? 1), "PROJECT_VERSION_NOT_FOUND",
+                "The original version must be available before finalizing a legacy request.", 409);
+            var release = await VerificationProjectVersions.EnsureCurrentAsync(db, project.Id, verification.RequestByUserId, ct);
+            verification.ProjectVersion = release.VersionNumber;
+            verification.ProjectVersionId = release.Id;
+            verification.ProjectSnapshotJson = release.SnapshotJson;
+            verification.ProjectSnapshotCapturedAt = release.CreatedAt;
         }
         var report = new VerificationReport
         {
