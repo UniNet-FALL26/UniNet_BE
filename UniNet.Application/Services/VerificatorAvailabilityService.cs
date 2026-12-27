@@ -75,11 +75,25 @@ public sealed class VerificatorAvailabilityService(UniNetDbContext db)
              v.Assignments.Any(a => a.AssignedToUserId == item.UserId &&
                 (a.Status == VerificationAssignmentStatus.Assigned || a.Status == VerificationAssignmentStatus.Overdue))))
             .Select(v => new { Start = v.ScheduledStartAt!.Value, End = v.ScheduledEndAt!.Value }).ToListAsync(ct);
+        if (commitments.Count == 0) return;
+        var remaining = await db.VerificatorAvailabilities.AsNoTracking()
+            .Where(a => a.UserId == item.UserId && a.Id != item.Id)
+            .Select(a => new { Start = a.StartAt, End = a.EndAt }).ToListAsync(ct);
+        if (newStart.HasValue && newEnd.HasValue)
+            remaining.Add(new { Start = newStart.Value, End = newEnd.Value });
+        var ordered = remaining.OrderBy(a => a.Start).ToList();
         foreach (var commitment in commitments)
         {
-            if (newStart <= commitment.Start && newEnd >= commitment.End) continue;
-            if (await db.VerificatorAvailabilities.AnyAsync(a => a.UserId == item.UserId && a.Id != item.Id &&
-                a.StartAt <= commitment.Start && a.EndAt >= commitment.End, ct)) continue;
+            // A booking can span adjacent records. Validate the union after the edit/delete.
+            var coveredUntil = commitment.Start;
+            foreach (var window in ordered)
+            {
+                if (window.End <= coveredUntil) continue;
+                if (window.Start > coveredUntil) break;
+                coveredUntil = window.End;
+                if (coveredUntil >= commitment.End) break;
+            }
+            if (coveredUntil >= commitment.End) continue;
             throw new ProjectVerificationException("AVAILABILITY_IN_USE",
                 "This change would remove availability required by a held, confirmed or assigned meeting.", 409);
         }

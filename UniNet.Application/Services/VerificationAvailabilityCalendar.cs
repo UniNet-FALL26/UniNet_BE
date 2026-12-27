@@ -19,7 +19,26 @@ internal sealed class VerificationAvailabilityCalendar
     private readonly Dictionary<Guid, Workload> eligible;
 
     private VerificationAvailabilityCalendar(List<Window> windows, List<Busy> busy, List<Booking> bookings, Dictionary<Guid, Workload> eligible)
-        => (this.windows, this.busy, this.bookings, this.eligible) = (windows, busy, bookings, eligible);
+        => (this.windows, this.busy, this.bookings, this.eligible) = (MergeWindows(windows), busy, bookings, eligible);
+
+    private static List<Window> MergeWindows(List<Window> windows)
+    {
+        var merged = new List<Window>();
+        foreach (var group in windows.GroupBy(w => w.UserId))
+        {
+            foreach (var window in group.OrderBy(w => w.Start).ThenBy(w => w.End))
+            {
+                if (merged.Count > 0 && merged[^1].UserId == window.UserId && merged[^1].End >= window.Start)
+                {
+                    var last = merged[^1];
+                    merged[^1] = last with { End = last.End > window.End ? last.End : window.End,
+                        CreatedAt = last.CreatedAt < window.CreatedAt ? last.CreatedAt : window.CreatedAt };
+                }
+                else merged.Add(window);
+            }
+        }
+        return merged;
+    }
 
     public static IQueryable<UserProfile> EligibleUsers(UniNetDbContext db, ProjectVerification v)
     {
@@ -67,13 +86,18 @@ internal sealed class VerificationAvailabilityCalendar
     {
         var now = DateTimeOffset.UtcNow;
         var eligible = (await Workloads(db, v, now).ToListAsync(ct)).ToDictionary(x => x.UserId);
-        var windows = await db.VerificatorAvailabilities.AsNoTracking().Where(a => a.StartAt < to && a.EndAt > from)
+        // Read the surrounding working days, not just the requested slice. A prior booking
+        // can shift the free-window anchor even when it ends before the requested slot.
+        var scanFrom = from > DateTimeOffset.MinValue.AddDays(1) ? from.AddDays(-1) : DateTimeOffset.MinValue;
+        var scanTo = to < DateTimeOffset.MaxValue.AddDays(-1) ? to.AddDays(1) : DateTimeOffset.MaxValue;
+        var ids = eligible.Keys.ToArray();
+        var windows = await db.VerificatorAvailabilities.AsNoTracking().Where(a => ids.Contains(a.UserId) && a.StartAt < scanTo && a.EndAt > scanFrom)
             .Select(a => new Window(a.UserId, a.StartAt, a.EndAt, a.CreatedAt)).ToListAsync(ct);
-        var busy = await db.VerificationAssignments.AsNoTracking().Where(a => a.ProjectVerificationId != v.Id &&
+        var busy = await db.VerificationAssignments.AsNoTracking().Where(a => a.ProjectVerificationId != v.Id && ids.Contains(a.AssignedToUserId) &&
             (a.Status == VerificationAssignmentStatus.Assigned || a.Status == VerificationAssignmentStatus.Overdue) &&
             a.ProjectVerification.Status == ProjectVerificationStatus.Pending &&
             (!a.ProjectVerification.ScheduledStartAt.HasValue || !a.ProjectVerification.ScheduledEndAt.HasValue ||
-             (a.ProjectVerification.ScheduledStartAt < to && a.ProjectVerification.ScheduledEndAt > from) ||
+             (a.ProjectVerification.ScheduledStartAt < scanTo && a.ProjectVerification.ScheduledEndAt > scanFrom) ||
              (a.ProjectVerification.MeetingStartAt.HasValue && !a.ProjectVerification.MeetingEndAt.HasValue)))
             .Select(a => new Busy(a.AssignedToUserId, a.ProjectVerification.ScheduledStartAt,
                 a.ProjectVerification.ScheduledEndAt, a.ProjectVerification.MeetingStartAt.HasValue &&
@@ -82,34 +106,57 @@ internal sealed class VerificationAvailabilityCalendar
             b.Status != ProjectVerificationStatus.Cancelled &&
             (b.BookingStatus == VerificationBookingStatus.Confirmed || b.BookingStatus == VerificationBookingStatus.Legacy ||
              (b.BookingStatus == VerificationBookingStatus.Held && b.ReservedUntil > now)) &&
-            b.ScheduledStartAt < to && b.ScheduledEndAt > from)
+            b.ScheduledStartAt < scanTo && b.ScheduledEndAt > scanFrom)
             .Select(b => new Booking(b.Project.CreatorId, b.ReservedVerificatorUserId,
                 b.ScheduledStartAt!.Value, b.ScheduledEndAt!.Value)).ToListAsync(ct);
         return new(windows, busy, bookings, eligible);
     }
 
-    public IEnumerable<(DateTimeOffset Start, DateTimeOffset End)> GenerateSlots(ProjectVerificationPolicy policy,
-        DateTimeOffset from, DateTimeOffset to, DateTimeOffset now, TimeZoneInfo zone) => windows
-        .Where(w => eligible.ContainsKey(w.UserId))
-        .SelectMany(w => policy.GenerateSlots(from, to, now, zone, w.Start, w.End))
-        .Distinct()
-        .OrderBy(slot => slot.Start);
+    public IEnumerable<(DateTimeOffset Start, DateTimeOffset End, List<Guid> Candidates)> GenerateSlots(ProjectVerificationPolicy policy,
+        DateTimeOffset from, DateTimeOffset to, DateTimeOffset now, TimeZoneInfo zone) => FreeWindows()
+        .SelectMany(w => policy.GenerateSlots(from, to, now, zone, w.Start, w.End)
+            .Select(slot => (slot.Start, slot.End, Window: w)))
+        .GroupBy(s => (s.Start, s.End))
+        .OrderBy(g => g.Key.Start)
+        .Select(g => (g.Key.Start, g.Key.End, OrderCandidates(g.Select(s => s.Window))));
 
-    public List<Guid> Candidates(DateTimeOffset start, DateTimeOffset end) => windows
-        .Where(w => w.Start <= start && w.End >= end && eligible.ContainsKey(w.UserId))
+    // Split continuous availability around actual commitments before generating slots. Never
+    // anchor to a GET range: GET and PUT must agree even when their ranges differ.
+    private IEnumerable<Window> FreeWindows()
+    {
+        foreach (var window in windows)
+        {
+            var assignments = busy.Where(b => b.UserId == window.UserId).ToList();
+            if (assignments.Any(b => b.InProgress || !b.Start.HasValue || !b.End.HasValue)) continue;
+            var occupied = assignments.Select(b => (Start: b.Start!.Value, End: b.End!.Value))
+                .Concat(bookings.Where(b => b.UserId == window.UserId).Select(b => (b.Start, b.End)))
+                .Where(b => b.Start < window.End && b.End > window.Start).OrderBy(b => b.Start);
+            var cursor = window.Start;
+            foreach (var block in occupied)
+            {
+                if (block.End <= cursor) continue;
+                if (block.Start > cursor) yield return window with { Start = cursor, End = block.Start };
+                cursor = block.End;
+                if (cursor >= window.End) break;
+            }
+            if (cursor < window.End) yield return window with { Start = cursor };
+        }
+    }
+
+    private List<Guid> OrderCandidates(IEnumerable<Window> candidates) => candidates
         .OrderBy(w => eligible[w.UserId].Active).ThenBy(w => eligible[w.UserId].Total)
-        .ThenBy(w => w.CreatedAt).ThenBy(w => w.UserId).Select(w => w.UserId).Distinct()
-        .Where(id => !busy.Any(b => b.UserId == id && (b.InProgress || !b.Start.HasValue || !b.End.HasValue ||
-                (b.Start < end && b.End > start))) &&
-            !bookings.Any(b => b.UserId == id && b.Start < end && b.End > start)).ToList();
+        .ThenBy(w => w.CreatedAt).ThenBy(w => w.UserId).Select(w => w.UserId).Distinct().ToList();
 
-    public int Remaining(Guid leaderId, DateTimeOffset start, DateTimeOffset end)
+    public List<Guid> Candidates(DateTimeOffset start, DateTimeOffset end) => OrderCandidates(FreeWindows()
+        .Where(w => w.Start <= start && w.End >= end));
+
+    public int Remaining(Guid leaderId, DateTimeOffset start, DateTimeOffset end, int? candidateCount = null)
     {
         var overlapping = bookings.Where(b => b.Start < end && b.End > start).ToList();
         if (overlapping.Any(b => b.LeaderId == leaderId)) return 0;
         // Legacy reservations have no named resource. Reserve their peak occupancy conservatively.
         var unallocated = Peak(overlapping.Where(b => !b.UserId.HasValue), start, end);
-        return Math.Max(0, Candidates(start, end).Count - unallocated);
+        return Math.Max(0, (candidateCount ?? Candidates(start, end).Count) - unallocated);
     }
 
     private static int Peak(IEnumerable<Booking> bookings, DateTimeOffset start, DateTimeOffset end)

@@ -96,7 +96,7 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
         var calendar = await VerificationAvailabilityCalendar.LoadAsync(db, verification, from, to, ct);
         var slots = calendar.GenerateSlots(policy, from, to, now, zone)
             .Select(s => new VerificationMeetingSlotResponse(s.Start, s.End,
-                calendar.Remaining(verification.Project.CreatorId, s.Start, s.End)))
+                calendar.Remaining(verification.Project.CreatorId, s.Start, s.End, s.Candidates.Count)))
             .Where(s => s.RemainingCapacity > 0).ToList();
         return new(zone.Id, slots);
     }
@@ -125,9 +125,12 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
         if (verification.BookingStatus == VerificationBookingStatus.Held && verification.ReservedUntil > now &&
             verification.ScheduledStartAt == start && verification.ScheduledEndAt == end)
             return ProjectVerificationMapping.ToDetailResponse(verification);
-        Require(calendar.GenerateSlots(policy, start, end, now, zone).Any(s => s.Start == start && s.End == end),
+        var offered = calendar.GenerateSlots(policy, start, end, now, zone).SingleOrDefault(s => s.Start == start && s.End == end);
+        Require(offered.Candidates is { Count: > 0 },
             "INVALID_MEETING_SLOT", "The interval does not match an offered assessor slot.");
-        verification.ReservedVerificatorUserId = calendar.Candidates(start, end).First();
+        Require(calendar.Remaining(verification.Project.CreatorId, start, end, offered.Candidates.Count) > 0,
+            "MEETING_SLOT_UNAVAILABLE", "The slot is no longer available.", 409);
+        verification.ReservedVerificatorUserId = offered.Candidates.First();
         verification.ReservationId = Guid.NewGuid();
         verification.BookingStatus = VerificationBookingStatus.Held;
         var expires = now.AddMinutes(holdMinutes);
@@ -243,7 +246,10 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
         if (calendar.Remaining(leaderId, verification.ScheduledStartAt.Value, verification.ScheduledEndAt.Value) <= 0)
             return false;
         var candidates = calendar.Candidates(verification.ScheduledStartAt.Value, verification.ScheduledEndAt.Value);
-        verification.ReservedVerificatorUserId = candidates.First();
+        // Keep the resource held at checkout when still eligible. Recheck physical coverage,
+        // not the new slot grid, so pre-change reservations can still be confirmed.
+        if (!verification.ReservedVerificatorUserId.HasValue || !candidates.Contains(verification.ReservedVerificatorUserId.Value))
+            verification.ReservedVerificatorUserId = candidates.First();
         return true;
     }
     private async Task<T> MutateAsync<T>(Func<Task<T>> action, CancellationToken ct)

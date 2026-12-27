@@ -11,6 +11,7 @@ public sealed class ProjectVerificationPolicy
     public TimeOnly? WorkdayStart { get; set; }
     public TimeOnly? WorkdayEnd { get; set; }
     public int SlotMinutes { get; set; }
+    // Legacy configuration only. New slots always advance by their full duration.
     public int? SlotStepMinutes { get; set; }
     // Retained for compatibility with older config files; capacity is derived from free assessors.
     public int Capacity { get; set; }
@@ -36,7 +37,6 @@ public sealed class ProjectVerificationPolicy
         if (string.IsNullOrWhiteSpace(TimeZoneId) || WorkingDays.Length == 0 ||
             WorkingDays.Any(d => !Enum.IsDefined(d)) || !WorkdayStart.HasValue || !WorkdayEnd.HasValue ||
             WorkdayEnd <= WorkdayStart || SlotMinutes is < 1 or > 480 ||
-            SlotStepMinutes is < 1 or > 480 ||
             !MinimumNoticeMinutes.HasValue || MinimumNoticeMinutes is < 0 or > 525600 || MaxAdvanceDays is < 1 or > 365 ||
             (WorkdayEnd.Value.ToTimeSpan() - WorkdayStart.Value.ToTimeSpan()).TotalMinutes < SlotMinutes)
             throw MissingPolicy();
@@ -46,7 +46,7 @@ public sealed class ProjectVerificationPolicy
     }
 
     private static ProjectVerificationException MissingPolicy() => new("MEETING_POLICY_NOT_CONFIGURED",
-        "Configure the approved meeting timezone, working days/hours, slot duration and step, notice and booking horizon.", 503);
+        "Configure the approved meeting timezone, working days/hours, slot duration, notice and booking horizon.", 503);
 
     public IEnumerable<(DateTimeOffset Start, DateTimeOffset End)> GenerateSlots(
         DateTimeOffset from, DateTimeOffset to, DateTimeOffset now, TimeZoneInfo zone,
@@ -63,7 +63,7 @@ public sealed class ProjectVerificationPolicy
         var firstDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(scanFrom, zone).DateTime);
         var lastDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(scanTo, zone).DateTime);
         var localAvailableFrom = availableFrom.HasValue ? TimeZoneInfo.ConvertTime(availableFrom.Value, zone).DateTime : DateTime.MinValue;
-        var slotStepMinutes = SlotStepMinutes ?? SlotMinutes;
+        var slotStepMinutes = SlotMinutes;
         for (var date = firstDate; date <= lastDate; date = date.AddDays(1))
         {
             if (!WorkingDays.Contains(date.DayOfWeek)) continue;

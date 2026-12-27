@@ -39,7 +39,7 @@ public sealed partial class ProjectVerificationTests
             Assert.Equal(1, slot.RemainingCapacity);
         }
 
-        Assert.Contains(available.Slots, slot => TimeZoneInfo.ConvertTime(slot.StartAt, zone).Minute == 30);
+        Assert.All(available.Slots, slot => Assert.Equal(0, TimeZoneInfo.ConvertTime(slot.StartAt, zone).Minute));
         var first = available.Slots.First(slot =>
             TimeZoneInfo.ConvertTime(slot.StartAt, zone).DayOfWeek == DayOfWeek.Sunday &&
             TimeZoneInfo.ConvertTime(slot.StartAt, zone).TimeOfDay == TimeSpan.FromHours(21) &&
