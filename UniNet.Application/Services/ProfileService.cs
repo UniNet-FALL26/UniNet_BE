@@ -109,7 +109,7 @@ public sealed partial class ProfileService(UniNetDbContext db)
         Max(request.Phone, 30, "Phone"); Max(request.Address, 2000, "Address");
         ValidateContact(request.ContactEmail, request.Phone);
         var nickname = Nickname(request.Nickname, p.Nickname);
-        await PortraitAssetPolicy.Retain(db, accountId, request.AvatarUrl, p.AvatarUrl, ct);
+        await PortraitAssetPolicy.RetainStaffAvatar(db, accountId, request.AvatarUrl, p.AvatarUrl, ct);
         p.FullName = request.FullName.Trim(); p.Nickname = nickname; p.AvatarUrl = Optional(request.AvatarUrl);
         p.Bio = Optional(request.Bio); p.ContactEmail = Optional(request.ContactEmail);
         p.Phone = Optional(request.Phone); p.Address = Optional(request.Address); p.UpdatedAt = DateTimeOffset.UtcNow;
