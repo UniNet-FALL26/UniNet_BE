@@ -5,6 +5,7 @@ public sealed class GitInsightsRequest
     public Guid[]? RepositoryIds { get; set; }
     public DateTimeOffset? StartDate { get; set; }
     public DateTimeOffset? EndDate { get; set; }
+    public bool FullHistory { get; set; }
     public string Granularity { get; set; } = "day";
     public Guid? MemberId { get; set; }
     public string[]? Metrics { get; set; }
@@ -12,6 +13,9 @@ public sealed class GitInsightsRequest
 
 public sealed record GitInsightsBucket(DateTimeOffset Start, int Count);
 public sealed record GitInsightsContributor(string Key, Guid? MemberId, string Attribution, int Count);
+public sealed record GitInsightsRecentCommit(Guid AssociationId, string RepositoryFullName, string Sha,
+    string? Message, DateTimeOffset CommittedAt);
+public sealed record GitInsightsRecentCommitsPage(IReadOnlyList<GitInsightsRecentCommit> Items, string? NextCursor, bool HasMore);
 public sealed record GitInsightsRepository(Guid AssociationId, Guid RepositoryId, string FullName,
     DateTimeOffset? LastSuccessfulSyncAt, bool Stale);
 public sealed record GitInsightsMember(Guid Id);

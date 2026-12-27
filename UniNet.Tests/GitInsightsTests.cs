@@ -301,6 +301,8 @@ public sealed class GitInsightsTests
         public (Guid, Guid) Called; public GitInsightsRequest? Request;
         public Task<GitInsightsResponse> GetAsync(Guid accountId, Guid projectId, GitInsightsRequest request, CancellationToken ct)
         { Called = (accountId, projectId); Request = request; return Task.FromResult<GitInsightsResponse>(null!); }
+        public Task<GitInsightsRecentCommitsPage> GetRecentCommitsAsync(Guid accountId, Guid projectId, string? cursor, CancellationToken ct)
+            => Task.FromResult(new GitInsightsRecentCommitsPage([], null, false));
     }
 
     private static GitFrozenFacts Commit(string category = "commits", string sha = Sha, long actor = 123) => new(4, category, sha,
