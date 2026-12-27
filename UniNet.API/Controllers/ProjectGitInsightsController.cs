@@ -18,4 +18,13 @@ public sealed class ProjectGitInsightsController(IGitInsightsService insights) :
             throw new GitHubIntegrationException("UNAUTHORIZED", "Invalid login session.", 401);
         return insights.GetAsync(account, projectId, request, ct);
     }
+
+    [HttpGet("recent-commits")]
+    public Task<GitInsightsRecentCommitsPage> RecentCommits(Guid projectId, [FromQuery] string? cursor, CancellationToken ct)
+    {
+        Response.Headers.CacheControl = "no-store";
+        if (!Guid.TryParse(User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value, out var account))
+            throw new GitHubIntegrationException("UNAUTHORIZED", "Invalid login session.", 401);
+        return insights.GetRecentCommitsAsync(account, projectId, cursor, ct);
+    }
 }
