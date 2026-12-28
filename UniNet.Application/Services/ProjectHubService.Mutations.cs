@@ -63,8 +63,8 @@ public sealed partial class ProjectHubService
         if (request.Details != null) SaveDetails(p, request.Details, now);
         // Older clients may still send timeline or dates inside details. Ignore them.
         if (p.Details != null) ProjectTimeline.Apply(p.Details, p.CreatedAt, ProjectTimeline.CompletionAt(p));
-        await VerificationProjectVersions.AdvanceIfChangedAsync(db, p, ct, actor.Id);
         p.UpdatedAt = now;
+        await VerificationProjectVersions.AdvanceIfChangedAsync(db, p, ct, actor.Id);
         await db.SaveChangesAsync(ct);
         if (p.Status == ProjectStatus.Completed) await VerificationProjectVersions.EnsureCurrentAsync(db, p.Id, actor.Id, ct);
         return p;

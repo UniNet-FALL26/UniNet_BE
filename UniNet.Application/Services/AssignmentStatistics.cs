@@ -57,11 +57,9 @@ public sealed partial class AssignmentService
         var monthStart = today.AddDays(1 - today.Day);
         var previousWeek = weekStart.AddDays(-7);
         var previousMonth = monthStart.AddMonths(-1);
-        var previousMonthEnd = previousMonth + (local - monthStart);
-        // If the previous month is shorter, compare only up to its end.
-        if (previousMonthEnd > monthStart) previousMonthEnd = monthStart;
-        return (new(weekStart, local, previousWeek, previousWeek + (local - weekStart)),
-            new(monthStart, local, previousMonth, previousMonthEnd));
+        // Full calendar periods, using exclusive midnight boundaries.
+        return (new(weekStart, weekStart.AddDays(7), previousWeek, weekStart),
+            new(monthStart, monthStart.AddMonths(1), previousMonth, monthStart));
     }
 
     internal static AssignmentCountComparison CompareCounts(int current, int previous) => new(current, previous,
@@ -80,29 +78,32 @@ public sealed partial class AssignmentService
         var ms = month.CurrentStart.ToUniversalTime();
         var mp = month.PreviousStart.ToUniversalTime();
         var me = month.PreviousEndExclusive.ToUniversalTime();
-        var end = now.ToUniversalTime();
+        var wc = week.CurrentEndExclusive.ToUniversalTime();
+        var mc = month.CurrentEndExclusive.ToUniversalTime();
         var earliest = wp < mp ? wp : mp;
         var ids = assessors.Select(a => a.Id).ToArray();
 
         // One grouped scalar query per page, not one query per assessor or a load of assignment entities.
-        // Include older active cases in workload and older assignments completed inside a comparison period.
+        // Count sessions by scheduled start; legacy assignments without a schedule fall back to AssignedAt.
+        // Completed sessions are a subset of the same calendar cohort; workload is independent of date.
         var counts = await StatisticsDb.VerificationAssignments.AsNoTracking()
-            .Where(a => ids.Contains(a.AssignedToUserId) &&
+            .Where(a => ids.Contains(a.AssignedToUserId) && a.ReplacedAt == null &&
                 (a.Status == VerificationAssignmentStatus.Assigned || a.Status == VerificationAssignmentStatus.Overdue ||
-                 a.Status == VerificationAssignmentStatus.Completed) && a.AssignedAt < end &&
-                (a.AssignedAt >= earliest || a.Status != VerificationAssignmentStatus.Completed || a.CompletedAt >= earliest))
+                 a.Status == VerificationAssignmentStatus.Completed))
+            .Select(a => new { a.AssignedToUserId, a.Status, CaseAt = a.ProjectVerification.ScheduledStartAt ?? a.AssignedAt })
+            .Where(a => a.CaseAt >= earliest || a.Status != VerificationAssignmentStatus.Completed)
             .GroupBy(a => a.AssignedToUserId)
             .Select(g => new
             {
                 Id = g.Key,
-                WeekCurrent = g.Count(a => a.AssignedAt >= ws),
-                WeekPrevious = g.Count(a => a.AssignedAt >= wp && a.AssignedAt < we),
-                MonthCurrent = g.Count(a => a.AssignedAt >= ms),
-                MonthPrevious = g.Count(a => a.AssignedAt >= mp && a.AssignedAt < me),
-                CompletedWeekCurrent = g.Count(a => a.Status == VerificationAssignmentStatus.Completed && a.CompletedAt >= ws && a.CompletedAt < end),
-                CompletedWeekPrevious = g.Count(a => a.Status == VerificationAssignmentStatus.Completed && a.CompletedAt >= wp && a.CompletedAt < we),
-                CompletedMonthCurrent = g.Count(a => a.Status == VerificationAssignmentStatus.Completed && a.CompletedAt >= ms && a.CompletedAt < end),
-                CompletedMonthPrevious = g.Count(a => a.Status == VerificationAssignmentStatus.Completed && a.CompletedAt >= mp && a.CompletedAt < me),
+                WeekCurrent = g.Count(a => a.CaseAt >= ws && a.CaseAt < wc),
+                WeekPrevious = g.Count(a => a.CaseAt >= wp && a.CaseAt < we),
+                MonthCurrent = g.Count(a => a.CaseAt >= ms && a.CaseAt < mc),
+                MonthPrevious = g.Count(a => a.CaseAt >= mp && a.CaseAt < me),
+                CompletedWeekCurrent = g.Count(a => a.Status == VerificationAssignmentStatus.Completed && a.CaseAt >= ws && a.CaseAt < wc),
+                CompletedWeekPrevious = g.Count(a => a.Status == VerificationAssignmentStatus.Completed && a.CaseAt >= wp && a.CaseAt < we),
+                CompletedMonthCurrent = g.Count(a => a.Status == VerificationAssignmentStatus.Completed && a.CaseAt >= ms && a.CaseAt < mc),
+                CompletedMonthPrevious = g.Count(a => a.Status == VerificationAssignmentStatus.Completed && a.CaseAt >= mp && a.CaseAt < me),
                 Active = g.Count(a => a.Status == VerificationAssignmentStatus.Assigned || a.Status == VerificationAssignmentStatus.Overdue),
                 Overdue = g.Count(a => a.Status == VerificationAssignmentStatus.Overdue)
             }).ToDictionaryAsync(g => g.Id, ct);
@@ -110,7 +111,7 @@ public sealed partial class AssignmentService
         return assessors.Select(a =>
         {
             var c = counts.GetValueOrDefault(a.Id);
-            return new AssessorAssignmentStatisticsResponse(a.Id, a.FullName, StatisticsTimeZone, week.CurrentEndExclusive,
+            return new AssessorAssignmentStatisticsResponse(a.Id, a.FullName, StatisticsTimeZone, now.ToOffset(VietnamOffset),
                 week, month, CompareCounts(c?.WeekCurrent ?? 0, c?.WeekPrevious ?? 0),
                 CompareCounts(c?.MonthCurrent ?? 0, c?.MonthPrevious ?? 0),
                 CompareCounts(c?.CompletedWeekCurrent ?? 0, c?.CompletedWeekPrevious ?? 0),

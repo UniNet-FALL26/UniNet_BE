@@ -17,7 +17,8 @@ public sealed record ProjectVersionDetail(Guid ProjectVersionId, Guid ProjectId,
 public sealed record ProjectVersionChange(string Field, JsonNode? Before, JsonNode? After);
 public sealed record ProjectVersionComparison(Guid ProjectId, int Version, int? PreviousVersion,
     AssignmentProjectResponse Project, DateTimeOffset? CapturedAt, ProjectVersionChange[] Changes,
-    bool ComparisonAvailable = true);
+    bool ComparisonAvailable = true, DateTimeOffset? PreviousUpdatedAt = null,
+    DateTimeOffset? CurrentUpdatedAt = null, DateTimeOffset? PreviousCapturedAt = null);
 
 public sealed partial class ProjectHubService
 {
@@ -29,8 +30,11 @@ public sealed partial class ProjectHubService
             ?? throw new ProjectException("PROJECT_NOT_FOUND", "Project not found.", 404);
         var member = actor.Account.Role == AccountRole.Student && await ProjectMembership.IsEffectiveMemberAsync(db, id, actor.Id, ct);
         var assigned = actor.Account.Role == AccountRole.Assessor && await IsAssignedAsync(id, actor.Id, ct);
-        if (!member && !assigned)
-            throw new ProjectException("FORBIDDEN", "Only active project members and assigned assessors can view version history.", 403);
+        // Apply the same visibility rule to history, details and comparisons.
+        var publicViewer = (actor.Account.Role is AccountRole.Student or AccountRole.Partner) &&
+            project.Visibility == ProjectVisibility.Public && project.Status == ProjectStatus.Completed;
+        if (!member && !assigned && !publicViewer && actor.Account.Role != AccountRole.Admin)
+            throw new ProjectException("PROJECT_NOT_FOUND", "Project not found.", 404);
         return project;
     }
 
@@ -40,16 +44,7 @@ public sealed partial class ProjectHubService
 
     public async Task<ProjectVersionDetail> VersionDetailAsync(Guid id, int version, Guid accountId, CancellationToken ct)
     {
-        var actor = await db.UserProfiles.Include(u => u.Account).SingleOrDefaultAsync(u => u.AccountId == accountId && u.Account.Status == AccountStatus.Active, ct)
-            ?? throw new ProjectException("FORBIDDEN", "An active account is required.", 403);
-        var project = await db.Projects.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct)
-            ?? throw new ProjectException("PROJECT_NOT_FOUND", "Project not found.", 404);
-        var member = actor.Account.Role == AccountRole.Student && await ProjectMembership.IsEffectiveMemberAsync(db, id, actor.Id, ct);
-        var assigned = actor.Account.Role == AccountRole.Assessor && await IsAssignedAsync(id, actor.Id, ct);
-        var publicViewer = (actor.Account.Role is AccountRole.Student or AccountRole.Partner) &&
-            project.Visibility == ProjectVisibility.Public && project.Status == ProjectStatus.Completed;
-        if (!member && !assigned && !publicViewer && actor.Account.Role != AccountRole.Admin)
-            throw new ProjectException("PROJECT_NOT_FOUND", "Project not found.", 404);
+        var project = await HistoryProject(id, accountId, ct);
         var release = await db.ProjectVersions.AsNoTracking().SingleOrDefaultAsync(v => v.ProjectId == id && v.VersionNumber == version, ct)
             ?? throw new ProjectException("PROJECT_VERSION_NOT_FOUND", "Version snapshot is unavailable.", 404);
         var summary = await ProjectVerificationSummaries.LoadVersionsAsync(db, [release.Id], true, ct);
@@ -163,11 +158,16 @@ public sealed partial class ProjectHubService
         var (content, capturedAt) = await VersionContent(id, version, project.Version, ct);
         var changes = Array.Empty<ProjectVersionChange>();
         var comparisonAvailable = true;
+        DateTimeOffset? previousUpdatedAt = null;
+        DateTimeOffset? previousCapturedAt = null;
         if (version > 1)
         {
             try
             {
-                var (previous, _) = await VersionContent(id, version - 1, project.Version, ct);
+                var (previous, previousCapture) = await VersionContent(id, version - 1, project.Version, ct);
+                // Read the timestamp from the exact historical content, not the live project or assessment date.
+                previousUpdatedAt = previous.UpdatedAt;
+                previousCapturedAt = previousCapture;
                 var before = Comparable(previous); var after = Comparable(content);
                 changes = after.Where(f => !JsonNode.DeepEquals(before[f.Key], f.Value))
                     .Select(f => new ProjectVersionChange(f.Key, before[f.Key], f.Value)).ToArray();
@@ -180,6 +180,7 @@ public sealed partial class ProjectHubService
             }
         }
         await tx.CommitAsync(ct);
-        return new(id, version, version > 1 ? version - 1 : null, content, capturedAt, changes, comparisonAvailable);
+        return new(id, version, version > 1 ? version - 1 : null, content, capturedAt, changes, comparisonAvailable,
+            previousUpdatedAt, content.UpdatedAt, previousCapturedAt);
     }
 }

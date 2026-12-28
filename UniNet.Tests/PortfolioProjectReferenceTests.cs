@@ -27,7 +27,7 @@ public sealed class PortfolioProjectReferenceTests
         var member = new Account { Email = "member@example.com", Role = AccountRole.Student, Profile = new UserProfile { FullName = "Member", Nickname = "Member" } };
         var outsider = new Account { Email = "outsider@example.com", Role = AccountRole.Student, Profile = new UserProfile { FullName = "Outsider", Nickname = "Outsider" } };
         db.Accounts.AddRange(owner, member, outsider);
-        var project = new Project { Creator = owner.Profile!, Title = "Source title", Description = "Source description", LogoUrl = "https://example.test/project-before.png", ProjectField = "Software", Technologies = "[\".NET\",null,{\"name\":\"Docker\"}]", MemberTarget = 2, Status = status, CompletedAt = DateTimeOffset.UtcNow };
+        var project = new Project { Creator = owner.Profile!, Title = "Source title", Description = "Source description", LogoUrl = "https://example.test/project-before.png", ProjectField = "Software", Technologies = "[\".NET\",null,{\"name\":\"Docker\"}]", MemberTarget = 2, Status = status, CompletedAt = DateTimeOffset.UtcNow, UpdatedAt = new DateTimeOffset(2026, 12, 20, 8, 30, 0, TimeSpan.Zero) };
         project.Members.Add(new ProjectMember { Id = Guid.NewGuid(), User = member.Profile!, Role = "Developer", Status = ProjectMemberStatus.Active });
         db.Projects.Add(project);
         await db.SaveChangesAsync();
@@ -137,10 +137,19 @@ public sealed class PortfolioProjectReferenceTests
         Assert.True(comparison.ComparisonAvailable);
         Assert.Contains(comparison.Changes, x => x.Field == "title");
         Assert.Equal(project.Title, comparison.Project.Title);
+        Assert.Equal(new DateTimeOffset(2026, 12, 20, 8, 30, 0, TimeSpan.Zero), comparison.PreviousUpdatedAt);
+        Assert.Equal(updated.UpdatedAt, comparison.CurrentUpdatedAt);
+        Assert.Equal(release.CreatedAt, comparison.PreviousCapturedAt);
+        Assert.NotEqual(comparison.PreviousUpdatedAt, comparison.CurrentUpdatedAt);
         var viewed = await hub.VersionDetailAsync(project.Id, 1, outsider.Id, default);
         Assert.Equal("Source title", viewed.Project.Title);
         Assert.Equal(passed, viewed.Verification);
-        await Assert.ThrowsAsync<ProjectException>(() => hub.VersionChangesAsync(project.Id, 1, outsider.Id, default));
+        Assert.Equal(2, (await hub.VersionsAsync(project.Id, outsider.Id, 1, 20, default)).TotalVersions);
+        var firstComparison = await hub.VersionChangesAsync(project.Id, 1, outsider.Id, default);
+        Assert.True(firstComparison.ComparisonAvailable);
+        Assert.Null(firstComparison.PreviousUpdatedAt);
+        Assert.Null(firstComparison.PreviousCapturedAt);
+        Assert.Equal(comparison.PreviousUpdatedAt, firstComparison.CurrentUpdatedAt);
         var partner = new Account { Email = "partner-version@example.com", Role = AccountRole.Partner, Profile = new UserProfile { FullName = "Partner", Nickname = "Partner" } };
         var admin = new Account { Email = "admin-version@example.com", Role = AccountRole.Admin, Profile = new UserProfile { FullName = "Admin", Nickname = "Admin" } };
         var assessor = new Account { Email = "assessor-version@example.com", Role = AccountRole.Assessor, Profile = new UserProfile { FullName = "Assessor", Nickname = "Assessor" } };
@@ -149,7 +158,8 @@ public sealed class PortfolioProjectReferenceTests
         foreach (var viewer in new[] { partner, admin })
         {
             Assert.Equal("Source title", (await hub.VersionDetailAsync(project.Id, 1, viewer.Id, default)).Project.Title);
-            await Assert.ThrowsAsync<ProjectException>(() => hub.VersionChangesAsync(project.Id, 1, viewer.Id, default));
+            Assert.Equal(2, (await hub.VersionsAsync(project.Id, viewer.Id, 1, 20, default)).TotalVersions);
+            Assert.True((await hub.VersionChangesAsync(project.Id, 1, viewer.Id, default)).ComparisonAvailable);
         }
         await Assert.ThrowsAsync<ProjectException>(() => hub.VersionChangesAsync(project.Id, 2, assessor.Id, default));
         db.VerificationAssignments.Add(new VerificationAssignment { ProjectVerificationId = verification.Id,
@@ -159,6 +169,16 @@ public sealed class PortfolioProjectReferenceTests
         var selectedV2 = await service.Save(account.Id, request with { Projects = [request.Projects[0] with { Version = 2 }] }, default);
         Assert.Equal("Updated source", Assert.Single(selectedV2.Portfolio.Projects).Title);
         Assert.Null(Assert.Single(selectedV2.Portfolio.Projects).Verification);
+        project.Visibility = ProjectVisibility.Private;
+        await db.SaveChangesAsync();
+        foreach (var viewer in new[] { outsider, partner })
+        {
+            Assert.Equal("PROJECT_NOT_FOUND", (await Assert.ThrowsAsync<ProjectException>(() => hub.VersionsAsync(project.Id, viewer.Id, 1, 20, default))).Code);
+            await Assert.ThrowsAsync<ProjectException>(() => hub.VersionDetailAsync(project.Id, 1, viewer.Id, default));
+            await Assert.ThrowsAsync<ProjectException>(() => hub.VersionChangesAsync(project.Id, 1, viewer.Id, default));
+        }
+        Assert.Equal(2, (await hub.VersionsAsync(project.Id, admin.Id, 1, 20, default)).TotalVersions);
+        Assert.True((await hub.VersionChangesAsync(project.Id, 1, admin.Id, default)).ComparisonAvailable);
         project.Status = ProjectStatus.Active;
         await db.SaveChangesAsync();
         Assert.Empty((await service.Me(account.Id, default)).Portfolio.Projects);
