@@ -14,7 +14,7 @@ public sealed partial class ProjectHubService
         Require(request.Status is >= 0 and <= 2 && request.Visibility is 0 or 1,
             "INVALID_PROJECT_INPUT", "Trạng thái hoặc quyền riêng tư không hợp lệ.");
         var now = DateTimeOffset.UtcNow;
-        var today = ProjectDay(now);
+        var today = ProjectTimeline.Day(now);
         var role = Text(request.SubmitterRole, 150);
         var specialization = await SpecializationService.ValidateProjectAsync(db, request.SpecializationId, ct);
         var p = new Project { CreatorId = actor.Id, Creator = actor,
@@ -56,11 +56,13 @@ public sealed partial class ProjectHubService
             Require(request.Status is >= 0 and <= 2, "INVALID_PROJECT_STATUS", "Trạng thái dự án không hợp lệ.");
             Require(p.Status != ProjectStatus.Completed || request.Status == 2,
                 "PROJECT_COMPLETED", "Dự án đã hoàn thành không thể mở lại qua thao tác này.", 409);
-            p.Status = (ProjectStatus)request.Status.Value;
-            if (p.Status == ProjectStatus.Completed) { StampCompletion(p, now); await ExpirePending(p.Id, now, ct, applicationsOnly: true); }
+            if ((ProjectStatus)request.Status.Value == ProjectStatus.Completed)
+            { StampCompletion(p, now); await ExpirePending(p.Id, now, ct, applicationsOnly: true); }
+            else p.Status = (ProjectStatus)request.Status.Value;
         }
         if (request.Details != null) SaveDetails(p, request.Details, now);
-        if (request.Timeline != null) SaveTimeline(p, request.Timeline, now);
+        // Older clients may still send timeline or dates inside details. Ignore them.
+        if (p.Details != null) ProjectTimeline.Apply(p.Details, p.CreatedAt, ProjectTimeline.CompletionAt(p));
         await VerificationProjectVersions.AdvanceIfChangedAsync(db, p, ct, actor.Id);
         p.UpdatedAt = now;
         await db.SaveChangesAsync(ct);
@@ -89,6 +91,7 @@ public sealed partial class ProjectHubService
             if (kind == "documents") details.Documents = JsonSerializer.Serialize(files, Json);
             else details.Media = JsonSerializer.Serialize(files, Json);
             var now = DateTimeOffset.UtcNow; details.UpdatedAt = now; p.UpdatedAt = now;
+            ProjectTimeline.Apply(details, p.CreatedAt, ProjectTimeline.CompletionAt(p));
             await VerificationProjectVersions.AdvanceIfChangedAsync(db, p, ct, actor.Id);
             return p;
         }, ct);
@@ -97,9 +100,6 @@ public sealed partial class ProjectHubService
 
     private static void SaveDetails(Project p, HubDetails input, DateTimeOffset now)
     {
-        var start = input.StartDate ?? (p.Details?.StartDateIsCreationDate == true ? p.Details.StartDate : null);
-        Require(start == null || p.Details?.ActualEndDate == null || start <= p.Details.ActualEndDate,
-            "INVALID_PROJECT_DATES", "Ngày bắt đầu không được sau ngày kết thúc thực tế.");
         Require(input.Results != null && input.Documents != null && input.Media != null && input.Links != null,
             "INVALID_PROJECT_INPUT", "Thông tin chi tiết không hợp lệ.");
         var results = input.Results;
@@ -118,22 +118,7 @@ public sealed partial class ProjectHubService
             Require(link != null, "INVALID_PROJECT_INPUT", "Liên kết không hợp lệ.");
             return new HubLink(Text(link.Label, 100, true)!, Url(link.Url) ?? throw new ProjectException("INVALID_PROJECT_URL", "Vui lòng nhập liên kết."));
         }).ToArray(), Json);
-        d.StartDate = start;
-        d.CompletedAt = p.CompletedAt; d.UpdatedAt = now;
-    }
-
-    private static DateOnly ProjectDay(DateTimeOffset value) => DateOnly.FromDateTime(value.ToOffset(TimeSpan.FromHours(7)).DateTime);
-
-    private static void SaveTimeline(Project p, HubTimeline input, DateTimeOffset now)
-    {
-        var d = p.Details;
-        var start = input.StartDate;
-        Require(start == null || input.ActualEndDate == null || input.ActualEndDate >= start,
-            "INVALID_PROJECT_DATES", "Ngày kết thúc thực tế phải bằng hoặc sau ngày bắt đầu.");
-        Require(input.ActualEndDate == null || input.ActualEndDate <= ProjectDay(now),
-            "INVALID_PROJECT_DATES", "Ngày kết thúc thực tế không được ở tương lai.");
-        d = p.Details ??= new() { ProjectId = p.Id };
-        d.StartDate = start; d.ActualEndDate = input.ActualEndDate; d.UpdatedAt = now;
+        d.UpdatedAt = now;
     }
 
     private static HubFile[] Files(HubFile[] files, bool documents)
@@ -173,7 +158,7 @@ public sealed partial class ProjectHubService
         var p = await Locked(id, ct); Own(p, actor);
         await VerificationProjectVersions.PrepareEditAsync(db, id, ct);
         var now = DateTimeOffset.UtcNow;
-        p.Status = ProjectStatus.Completed; StampCompletion(p, now); p.UpdatedAt = now;
+        StampCompletion(p, now); p.UpdatedAt = now;
         await ExpirePending(id, now, ct, applicationsOnly: true);
         await db.SaveChangesAsync(ct);
         await VerificationProjectVersions.EnsureCurrentAsync(db, p.Id, actor.Id, ct);
@@ -184,14 +169,13 @@ public sealed partial class ProjectHubService
 
     private static void StampCompletion(Project p, DateTimeOffset now)
     {
-        var actualEnd = p.Details?.ActualEndDate;
-        if (p.Details?.StartDateIsCreationDate == true) actualEnd ??= ProjectDay(p.CompletedAt ?? now);
-        Require(p.Details?.StartDate == null || actualEnd == null || p.Details.StartDate <= actualEnd,
-            "INVALID_PROJECT_DATES", "Ngày kết thúc thực tế phải bằng hoặc sau ngày bắt đầu.");
-        p.CompletedAt ??= now;
+        // Stamp only the first actual transition. Never invent a timestamp for an already-completed legacy project.
+        if (p.Status != ProjectStatus.Completed) p.CompletedAt = now;
+        else p.CompletedAt ??= p.Details?.CompletedAt;
+        p.Status = ProjectStatus.Completed;
         p.Details ??= new() { ProjectId = p.Id };
-        p.Details.CompletedAt = p.CompletedAt; p.Details.UpdatedAt = now;
-        if (p.Details.StartDateIsCreationDate) p.Details.ActualEndDate ??= ProjectDay(p.CompletedAt.Value);
+        ProjectTimeline.Apply(p.Details, p.CreatedAt, p.CompletedAt);
+        p.Details.UpdatedAt = now;
         p.RecruitmentStatus = RecruitmentStatus.Closed;
         if (p.Recruitment != null) { p.Recruitment.Status = ProjectRecruitmentStatus.Closed; p.Recruitment.UpdatedAt = now; }
     }

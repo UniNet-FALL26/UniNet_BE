@@ -85,8 +85,7 @@ internal static class VerificationProjectVersions
             nameof(Project.ImplementationEndDate))
             || db.ChangeTracker.Entries<ProjectDetail>().Any(e => e.Entity.ProjectId == project.Id &&
                 IsChanged(e, nameof(ProjectDetail.Description), nameof(ProjectDetail.Features), nameof(ProjectDetail.Results),
-                    nameof(ProjectDetail.Documents), nameof(ProjectDetail.Media), nameof(ProjectDetail.Links),
-                    nameof(ProjectDetail.StartDate), nameof(ProjectDetail.ActualEndDate)))
+                    nameof(ProjectDetail.Documents), nameof(ProjectDetail.Media), nameof(ProjectDetail.Links)))
             || db.ChangeTracker.Entries<ProjectMember>().Any(e => e.Entity.ProjectId == project.Id &&
                 IsChanged(e, nameof(ProjectMember.Role), nameof(ProjectMember.Status), nameof(ProjectMember.PositionId), nameof(ProjectMember.LeftAt)));
         if (!relevantChange) return;

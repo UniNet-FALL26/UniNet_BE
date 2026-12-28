@@ -164,11 +164,13 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
     internal static HubProject Map(Project p, Guid actor, ProjectPersonalReview? review)
     {
         var d = p.Details;
+        var completedAt = ProjectTimeline.CompletionAt(p);
         var details = new HubDetails { Description = d?.Description, Features = Read<string[]>(d?.Features) ?? [],
             Results = Read<HubResults>(d?.Results) ?? new(), Documents = Read<HubFile[]>(d?.Documents) ?? [],
             Media = Read<HubFile[]>(d?.Media) ?? [], Links = Read<HubLink[]>(d?.Links) ?? [],
-            StartDate = d?.StartDate, ActualEndDate = d?.ActualEndDate,
-            StartDateIsCreationDate = d?.StartDateIsCreationDate ?? false, CompletedAt = d?.CompletedAt ?? p.CompletedAt };
+            StartDate = ProjectTimeline.Day(p.CreatedAt),
+            ActualEndDate = completedAt.HasValue ? ProjectTimeline.Day(completedAt.Value) : null,
+            StartDateIsCreationDate = true, CompletedAt = completedAt };
         var r = p.Recruitment;
         return new(p.Id, p.Title, p.LogoUrl, p.Description, Technologies(p.Technologies), (short)p.Status,
             (short)p.Visibility, p.CreatorId == actor, ActiveMember(p, actor),

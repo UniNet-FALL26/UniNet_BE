@@ -14,7 +14,7 @@ namespace UniNet.Tests;
 public sealed class ProjectTimelinePostgresTests
 {
     [IsolatedPostgresFact]
-    public async Task MigrationKeepsExistingDatesEmptyAndNewProjectsUseAutomaticStart()
+    public async Task ExistingAndNewProjectsExposeSystemManagedDates()
     {
         var database = "timeline_" + Guid.NewGuid().ToString("N");
         var connection = Environment.GetEnvironmentVariable("UNINET_TEST_POSTGRES")!;
@@ -36,14 +36,15 @@ public sealed class ProjectTimelinePostgresTests
             await migrator.MigrateAsync(); db.ChangeTracker.Clear();
             var service = new ProjectHubService(db);
             var existing = await service.GetAsync(project.Id, owner.Id, default);
-            Assert.Null(existing.Details.StartDate);
-            Assert.Null(existing.Details.ActualEndDate); Assert.False(existing.Details.StartDateIsCreationDate);
+            Assert.Equal(DateOnly.FromDateTime(existing.CreatedAt.ToOffset(TimeSpan.FromHours(7)).DateTime), existing.Details.StartDate);
+            Assert.Null(existing.Details.ActualEndDate); Assert.True(existing.Details.StartDateIsCreationDate);
             var created = await service.CreateAsync(owner.Id, new() { Title = "New", Description = "Timeline" }, default);
             Assert.Equal(DateOnly.FromDateTime(created.CreatedAt.ToOffset(TimeSpan.FromHours(7)).DateTime), created.Details.StartDate);
             Assert.True(created.Details.StartDateIsCreationDate);
             var updated = await service.UpdateAsync(project.Id, owner.Id,
                 new() { Timeline = new(new(2020, 1, 1), new(2020, 4, 1)) }, default);
-            Assert.Equal(new DateOnly(2020, 4, 1), updated.Details.ActualEndDate);
+            Assert.Equal(created.Details.StartDate, updated.Details.StartDate);
+            Assert.Null(updated.Details.ActualEndDate);
         }
         finally
         {

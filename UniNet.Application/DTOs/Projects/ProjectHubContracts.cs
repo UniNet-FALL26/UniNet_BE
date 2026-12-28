@@ -82,6 +82,7 @@ public sealed record UpdateHubProjectRequest
     public short? Status { get; init; }
     public short? Visibility { get; init; }
     public HubDetails? Details { get; init; }
+    // Compatibility only: timeline dates are system-managed and input is ignored.
     public HubTimeline? Timeline { get; init; }
     public Guid? SpecializationId { get; init; }
 }
