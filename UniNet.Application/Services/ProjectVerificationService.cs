@@ -12,7 +12,7 @@ using UniNet.Infrastructure.Data;
 
 namespace UniNet.Application.Services;
 
-public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguration configuration) : IProjectVerificationService
+public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguration configuration, TransactionService? payments = null) : IProjectVerificationService
 {
     public Task<ProjectVerificationDetailResponse> CreateAsync(Guid projectId, Guid accountId,
         CreateProjectVerificationRequest request, CancellationToken ct = default) => MutateAsync(async () =>
@@ -101,8 +101,40 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
         return new(zone.Id, slots);
     }
 
-    public Task<ProjectVerificationDetailResponse> ScheduleMeetingAsync(Guid verificationId, Guid accountId,
-        ScheduleProjectVerificationRequest request, CancellationToken ct = default) => MutateAsync(async () =>
+    public async Task<ProjectVerificationDetailResponse> ScheduleMeetingAsync(Guid verificationId, Guid accountId,
+        ScheduleProjectVerificationRequest request, CancellationToken ct = default)
+    {
+        if (payments != null)
+        {
+            var current = await GetOwnedVerificationAsync(verificationId, accountId, false, ct);
+            await new VerificationEligibility(db).RequireCaseAsync(current, ct);
+            RequireSchedulable(current);
+            var pending = current.Transactions.Where(t => t.Status == PaymentStatus.Pending).ToArray();
+            if (pending.Length > 0)
+            {
+                if (current.BookingStatus == VerificationBookingStatus.Held && current.ReservedUntil > DateTimeOffset.UtcNow &&
+                    current.ScheduledStartAt == request.StartAt && current.ScheduledEndAt == request.EndAt)
+                    return ProjectVerificationMapping.ToDetailResponse(current);
+                var available = await GetAvailableMeetingSlotsAsync(verificationId, accountId, request.StartAt, request.EndAt, ct);
+                Require(available.Slots.Any(s => s.StartAt == request.StartAt && s.EndAt == request.EndAt),
+                    "MEETING_SLOT_UNAVAILABLE", "The requested slot is no longer available.", 409);
+                foreach (var payment in pending)
+                {
+                    var closed = await payments.CloseForRescheduleAsync(verificationId, payment.Id, accountId, ct);
+                    Require(closed.Status != PaymentStatus.Success, "BOOKING_ALREADY_PAID", "The schedule cannot be changed after payment.", 409);
+                    Require(closed.Status == PaymentStatus.Failed && !closed.RequiresReview && !closed.ReconciliationRequired,
+                        "PAYMENT_RECONCILIATION_REQUIRED", "The previous checkout must be confirmed unpaid and closed before changing the schedule.", 409);
+                }
+            }
+            // A previous reconcile/checkout may have left tracked state in this request scope.
+            // Re-read the payment and capacity state inside the final serializable transaction.
+            db.ChangeTracker.Clear();
+        }
+        return await ReserveMeetingAsync(verificationId, accountId, request, ct);
+    }
+
+    private Task<ProjectVerificationDetailResponse> ReserveMeetingAsync(Guid verificationId, Guid accountId,
+        ScheduleProjectVerificationRequest request, CancellationToken ct) => MutateAsync(async () =>
     {
         var verification = await GetOwnedVerificationAsync(verificationId, accountId, true, ct);
         await new VerificationEligibility(db).RequireCaseAsync(verification, ct);

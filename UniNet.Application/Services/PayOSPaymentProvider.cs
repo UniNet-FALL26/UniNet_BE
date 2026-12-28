@@ -57,6 +57,15 @@ public sealed class PayOSPaymentProvider(HttpClient http, IConfiguration configu
         return ReadResult(data, creating: false);
     }
 
+    public async Task<ProviderPaymentResult> CancelPaymentAsync(string orderCode, CancellationToken ct)
+    {
+        EnsureConfigured();
+        using var message = NewRequest(HttpMethod.Post, $"v2/payment-requests/{Uri.EscapeDataString(orderCode)}/cancel");
+        message.Content = JsonContent.Create(new { cancellationReason = "Verification meeting changed" });
+        var data = await SendAsync(message, creating: false, ct);
+        return ReadResult(data, creating: false);
+    }
+
     public ProviderPaymentResult VerifyWebhook(JsonElement payload)
     {
         EnsureConfigured();
