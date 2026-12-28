@@ -241,6 +241,7 @@ public sealed partial class ProjectHubService
                 }
                 member.Role = position?.Name ?? r.Role; member.PositionId = position?.Id; member.JoinRequestId = r.Id;
                 member.Status = ProjectMemberStatus.Active; member.JoinedAt = now; member.LeftAt = null; member.UpdatedAt = now;
+                p.UpdatedAt = now;
                 await VerificationProjectVersions.AdvanceIfChangedAsync(db, p, ct, actor.Id);
                 var competing = await db.ProjectJoinRequests.Where(other => other.ProjectId == p.Id && other.UserId == r.UserId &&
                     other.Id != r.Id && other.Status == ProjectJoinRequestStatus.Pending).ToListAsync(ct);

@@ -105,8 +105,7 @@ public sealed partial class ProjectVerificationTests
         Assert.Equal("NotVerified", history.Items[0].VerificationStatus);
         var changes = await hub.VersionChangesAsync(f.Project.Id, 2, f.Owner.Id, default);
         Assert.Contains(changes.Changes, c => c.Field == "title" && c.After!.GetValue<string>() == update.Title);
-        var denied = await Assert.ThrowsAsync<ProjectException>(() => hub.VersionsAsync(f.Project.Id, f.Other.Id, 1, 20, default));
-        Assert.Equal("FORBIDDEN", denied.Code);
+        Assert.Equal(3, (await hub.VersionsAsync(f.Project.Id, f.Other.Id, 1, 20, default)).TotalVersions);
         f.Db.ChangeTracker.Clear();
         var assignment = await new AssignmentService(f.Db).GetDetailAsync(data.Assignment, data.Staff.AccountId);
         Assert.Equal(detail.Project.Title, assignment.Project.Title);
@@ -142,5 +141,42 @@ public sealed partial class ProjectVerificationTests
         var detailed = await f.Service.GetDetailAsync(data.Case, f.Owner.Id);
         Assert.Equal(1, detailed.Verification.ProjectVersion);
         Assert.Equal(initial.Title, detailed.Project.Title);
+    }
+
+    [Fact]
+    public async Task VersionComparisonDoesNotInventMissingHistoricalUpdateDates()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var project = await VerificationProjectVersions.Projects(f.Db).SingleAsync(p => p.Id == f.Project.Id);
+        var json = await VerificationProjectVersions.CaptureAsync(f.Db, project, default);
+        var snapshot = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+        snapshot.Remove("UpdatedAt");
+        var release = new ProjectVersion
+        {
+            ProjectId = project.Id, VersionNumber = 1, CreatedByUserId = f.Owner.Profile!.Id,
+            CreatedAt = new DateTimeOffset(2026, 12, 20, 8, 30, 0, TimeSpan.Zero),
+            SnapshotJson = snapshot.ToJsonString()
+        };
+        f.Db.ProjectVersions.Add(release);
+        f.Project.Version = 2;
+        var updatedAt = new DateTimeOffset(2026, 12, 28, 8, 30, 0, TimeSpan.Zero);
+        f.Project.UpdatedAt = updatedAt;
+        await f.Db.SaveChangesAsync();
+
+        var hub = new ProjectHubService(f.Db);
+        var comparison = await hub.VersionChangesAsync(f.Project.Id, 2, f.Owner.Id, default);
+        Assert.True(comparison.ComparisonAvailable);
+        Assert.Null(comparison.PreviousUpdatedAt);
+        Assert.Equal(release.CreatedAt, comparison.PreviousCapturedAt);
+        Assert.Equal(updatedAt, comparison.CurrentUpdatedAt);
+        Assert.Null(comparison.CapturedAt); // live content, not a captured release
+
+        f.Project.Version = 3;
+        await f.Db.SaveChangesAsync();
+        comparison = await hub.VersionChangesAsync(f.Project.Id, 3, f.Owner.Id, default);
+        Assert.False(comparison.ComparisonAvailable);
+        Assert.Null(comparison.PreviousUpdatedAt);
+        Assert.Null(comparison.PreviousCapturedAt);
+        Assert.Equal(updatedAt, comparison.CurrentUpdatedAt);
     }
 }

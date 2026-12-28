@@ -347,9 +347,9 @@ public sealed class ProjectService(UniNetDbContext db,
         }
 
 
+        project.UpdatedAt = DateTimeOffset.UtcNow;
         await VerificationProjectVersions.AdvanceIfChangedAsync(db, project, ct, userProfile.Id);
         if (project.Status != ProjectStatus.Completed) project.Status = ProjectStatus.Active;
-        project.UpdatedAt = DateTimeOffset.UtcNow;
         var memberAccountIds = await db.ProjectMembers.Where(m => m.ProjectId == projectId && m.Status == ProjectMemberStatus.Active)
             .Select(m => m.User.AccountId).ToArrayAsync(ct);
         await NotificationService.EnqueueAsync(db, memberAccountIds.Where(id => id != userId),
