@@ -28,9 +28,10 @@ public sealed class VerificationRefundTasks(UniNetDbContext db, IRefundProvider 
             var refund = await db.RefundTransactions.Include(r => r.Transaction)
                 .SingleAsync(r => r.Id == id, ct);
             if (refund.Approval is not (RefundApproval.NotRequired or RefundApproval.Approved) || refund.Status != PaymentStatus.Pending || refund.NextReconciliationAt > now || refund.Transaction.VerificationId == null) return;
-            if (refund.Transaction.Status != PaymentStatus.Success)
-                throw new InvalidOperationException("A refund cannot be dispatched for an unsuccessful payment.");
-            if (!provider.Supports(refund.PaymentProvider))
+            if (!VerificationPaymentAdjustments.Refundable(refund.Transaction))
+                throw new InvalidOperationException("A refund cannot be dispatched without confirmed received funds.");
+            if ((refund.RequestSource == RefundRequestSource.System && VerificationPaymentAdjustments.IsAdjustment(refund.Reason)) ||
+                !provider.Supports(refund.PaymentProvider))
             {
                 refund.FailureReason = "MANUAL_REFUND_REQUIRED";
                 refund.NextReconciliationAt = now.AddHours(1); refund.UpdatedAt = now;

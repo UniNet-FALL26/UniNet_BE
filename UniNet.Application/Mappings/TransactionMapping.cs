@@ -16,5 +16,6 @@ public static class TransactionMapping
         transaction.ExpiredAt, transaction.CreatedAt, transaction.UpdatedAt,
         transaction.Status == PaymentStatus.Pending &&
             ((transaction.VerificationId.HasValue && string.IsNullOrWhiteSpace(transaction.PaymentQrCode)) || transaction.FailureReason != null),
-        transaction.FailureReason is DuplicatePaymentReview or LatePaymentReview or BookingPaymentReview or "PARTIAL_PAYMENT_REVIEW_REQUIRED", transaction.FailureReason, transaction.PaymentQrCode);
+        transaction.FailureReason is DuplicatePaymentReview or LatePaymentReview or BookingPaymentReview or "PARTIAL_PAYMENT_REVIEW_REQUIRED", transaction.FailureReason, transaction.PaymentQrCode,
+        transaction.PaidAmount);
 }

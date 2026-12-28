@@ -205,16 +205,24 @@ public sealed partial class TransactionTests
     }
 
     [Fact]
-    public async Task ProviderClosureWithPartialPaymentBlocksAnotherCheckout()
+    public async Task ProviderClosureWithPartialPaymentReservesRefundAndAllowsNewCheckout()
     {
         await using var f = await Fixture.CreateAsync();
         var created = await f.CheckoutAsync();
         f.Provider.StatusResult = FakeProvider.Result(created.ProviderOrderCode!, 37000, PaymentStatus.Failed)
             with { AmountPaidVnd = 10000 };
         var partial = await f.Service.ReconcileAsync(created.Id, f.Owner.Id);
-        Assert.Equal(PaymentStatus.Pending, partial.Status);
-        Assert.True(partial.RequiresReview);
-        Assert.Equal(created.Id, (await f.CheckoutAsync()).Id);
+        Assert.Equal(PaymentStatus.Failed, partial.Status);
+        Assert.Equal(10000m, partial.PaidAmount);
+        Assert.Equal("CLOSED_PAYMENT_REFUND_REQUIRED", partial.DiagnosticCode);
+        var refund = Assert.Single(await f.Db.RefundTransactions.ToListAsync());
+        Assert.Equal(10000m, refund.Amount);
+        Assert.Equal("VERIFICATION_CLOSED_PAYMENT", refund.Reason);
+        Assert.Equal(RefundApproval.Pending, refund.Approval);
+        await f.Service.ReconcileAsync(created.Id, f.Owner.Id);
+        Assert.Single(await f.Db.RefundTransactions.ToListAsync());
+        f.Provider.OnCreate = request => Task.FromResult(FakeProvider.Result(request.OrderCode, request.AmountVnd) with { PaymentLinkId = "new-link" });
+        Assert.NotEqual(created.Id, (await f.CheckoutAsync()).Id);
     }
 
     [Fact]
@@ -250,8 +258,84 @@ public sealed partial class TransactionTests
         var created = await f.CheckoutAsync();
         f.Provider.StatusResult = FakeProvider.Result(created.ProviderOrderCode!, 37000, PaymentStatus.Success)
             with { AmountPaidVnd = 1000 };
-        await Error("PAYMENT_DATA_MISMATCH", () => f.Service.ReconcileAsync(created.Id, f.Owner.Id));
-        Assert.Equal(PaymentStatus.Pending, (await f.Service.GetAsync(f.Verification.Id, created.Id, f.Owner.Id)).Status);
+        var result = await f.Service.ReconcileAsync(created.Id, f.Owner.Id);
+        Assert.Equal(PaymentStatus.Pending, result.Status);
+        Assert.Equal(1000m, result.PaidAmount);
+        Assert.Equal("PAYMENT_DATA_MISMATCH", result.DiagnosticCode);
+        Assert.Empty(await f.Db.VerificationAssignments.ToListAsync());
+    }
+
+    [Fact]
+    public async Task PartialThenOverpaymentConfirmsBookingAndRefundsOnlyExcess()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var created = await f.CheckoutAsync();
+        f.Provider.StatusResult = FakeProvider.Result(created.ProviderOrderCode!, 37000) with { AmountPaidVnd = 10000 };
+        var partial = await f.Service.ReconcileAsync(created.Id, f.Owner.Id);
+        Assert.Equal(PaymentStatus.Pending, partial.Status);
+        Assert.Equal(27000m, partial.RemainingAmount);
+        Assert.Empty(await f.Db.VerificationAssignments.ToListAsync());
+        Assert.Empty(await f.Db.RefundTransactions.ToListAsync());
+        f.Provider.StatusResult = f.Provider.StatusResult with { Status = PaymentStatus.Success, AmountPaidVnd = 50000 };
+        var paid = await f.Service.ReconcileAsync(created.Id, f.Owner.Id);
+        Assert.Equal(PaymentStatus.Success, paid.Status);
+        Assert.Equal(50000m, paid.PaidAmount);
+        Assert.Equal(13000m, paid.ExcessAmount);
+        Assert.Single(await f.Db.VerificationAssignments.ToListAsync());
+        var refund = Assert.Single(await f.Db.RefundTransactions.ToListAsync());
+        Assert.Equal(13000m, refund.Amount);
+        Assert.Equal("VERIFICATION_OVERPAYMENT", refund.Reason);
+        var ledger = await f.Db.Transactions.SingleAsync();
+        Assert.Equal(37000m, ledger.Amount);
+        Assert.Equal(decimal.Round(37000m * ledger.AppliedCommissionRate!.Value / 100, 0, MidpointRounding.AwayFromZero), ledger.VerificationAssessorAmount);
+        await f.Service.ReconcileAsync(created.Id, f.Owner.Id);
+        Assert.Single(await f.Db.RefundTransactions.ToListAsync());
+        f.Provider.StatusResult = f.Provider.StatusResult with { AmountPaidVnd = 55000 };
+        await f.Service.ReconcileAsync(created.Id, f.Owner.Id);
+        Assert.Equal(18000m, (await f.Db.RefundTransactions.ToListAsync()).Sum(r => r.Amount));
+        Assert.Single(await f.Db.VerificationAssignments.ToListAsync());
+    }
+
+    [Fact]
+    public async Task SignedTransferAmountUsesProviderCumulativeOrderAmount()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var created = await f.CheckoutAsync();
+        f.Provider.WebhookResult = FakeProvider.Result(created.ProviderOrderCode!, 50000, PaymentStatus.Success) with { IsTransferEvent = true };
+        f.Provider.StatusResult = FakeProvider.Result(created.ProviderOrderCode!, 37000, PaymentStatus.Success) with { AmountPaidVnd = 50000 };
+        await f.Service.HandlePayOSWebhookAsync(default);
+        Assert.Equal(50000m, (await f.Service.GetAsync(f.Verification.Id, created.Id, f.Owner.Id)).PaidAmount);
+        Assert.Equal(13000m, (await f.Db.RefundTransactions.SingleAsync()).Amount);
+    }
+
+    [Fact]
+    public async Task ClosedPartialFundsAppearInFinanceAndCanBeRefundedAfterApproval()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var admin = new Account { Email = "admin@refund.test", Role = AccountRole.Admin, Profile = new() { FullName = "Admin" } };
+        var accountant = new Account { Email = "accountant@refund.test", Role = AccountRole.Accountant, Profile = new() { FullName = "Accountant" } };
+        f.Db.Accounts.AddRange(admin, accountant); await f.Db.SaveChangesAsync();
+        var created = await f.CheckoutAsync();
+        f.Provider.StatusResult = FakeProvider.Result(created.ProviderOrderCode!, 37000, PaymentStatus.Failed) with
+        {
+            AmountPaidVnd = 10000,
+            Sources = [new("transfer", 10000, "970422", "MB", "001234", "Owner")]
+        };
+        await f.Service.ReconcileAsync(created.Id, f.Owner.Id);
+        var finance = new FinanceService(f.Db, f.Provider);
+        var summary = await finance.SummaryAsync(accountant.Id, default);
+        Assert.Equal(10000m, summary.PaymentsReceived);
+        Assert.Equal(10000m, summary.VerificationHeldAmount);
+        var refund = await f.Db.RefundTransactions.SingleAsync();
+        await finance.ReviewRefundAsync(admin.Id, refund.Id, new(true, "Verified"), default);
+        var source = await finance.GetRefundPaymentSourceAsync(accountant.Id, refund.Id, default);
+        Assert.Equal(10000m, source.PaymentSource!.Amount);
+        await finance.ConfirmVerifiedRefundAsync(accountant.Id, refund.Id,
+            new("UNINET-MB", "OUT-PARTIAL", "970422", "001234", 10000), default);
+        summary = await finance.SummaryAsync(accountant.Id, default);
+        Assert.Equal(10000m, summary.RefundsPaid);
+        Assert.Equal(0m, summary.VerificationHeldAmount);
+        Assert.Equal(PaymentStatus.Failed, (await f.Service.GetAsync(f.Verification.Id, created.Id, f.Owner.Id)).Status);
     }
 
     [Fact]
@@ -325,6 +409,10 @@ public sealed partial class TransactionTests
         Assert.Equal(PaymentStatus.Success, result.Status);
         Assert.True(result.RequiresReview);
         Assert.Equal(TransactionMapping.DuplicatePaymentReview, result.DiagnosticCode);
+        var refund = Assert.Single(await f.Db.RefundTransactions.ToListAsync());
+        Assert.Equal(second.Id, refund.TransactionId);
+        Assert.Equal(37000m, refund.Amount);
+        Assert.Equal("VERIFICATION_DUPLICATE_PAYMENT", refund.Reason);
         Assert.False((await f.Service.GetAsync(f.Verification.Id, first.Id, f.Owner.Id)).RequiresReview);
     }
 

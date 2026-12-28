@@ -54,7 +54,7 @@ public sealed partial class TransactionTests
     [Theory]
     [InlineData(PaymentStatus.Pending, 0)]
     [InlineData(PaymentStatus.Success, 37000)]
-    [InlineData(PaymentStatus.Failed, 100)]
+    [InlineData(PaymentStatus.Pending, 100)]
     public async Task RenewalCannotReplaceUnresolvedPaidOrPartiallyPaidAttempts(PaymentStatus status, decimal amountPaid)
     {
         await using var f = await Fixture.CreateAsync();
@@ -67,6 +67,21 @@ public sealed partial class TransactionTests
         Assert.Equal(first.Id, result.Id);
         Assert.Equal(1, f.Provider.CreateCalls);
         Assert.Single(await f.Db.Transactions.ToListAsync());
+    }
+
+    [Fact]
+    public async Task RenewalAfterClosedPartialPaymentCreatesRefundAndNewCheckout()
+    {
+        await using var f = await Fixture.CreateAsync();
+        await PrepareRenewalAsync(f);
+        var first = await f.CheckoutAsync();
+        await ExpireCheckoutAsync(f);
+        f.Provider.StatusResult = FakeProvider.Result(first.ProviderOrderCode!, 37000, PaymentStatus.Failed) with
+            { PaymentLinkId = first.ProviderPaymentLinkId!, AmountPaidVnd = 100 };
+        var renewal = new VerificationPaymentRenewalService(f.Service, new ProjectVerificationService(f.Db, f.Configuration));
+        var next = await renewal.RenewAsync(f.Verification.Id, f.Owner.Id);
+        Assert.NotEqual(first.Id, next.Id);
+        Assert.Equal(100m, (await f.Db.RefundTransactions.SingleAsync()).Amount);
     }
 
     [Fact]

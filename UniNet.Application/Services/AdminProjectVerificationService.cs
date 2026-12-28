@@ -38,7 +38,7 @@ public sealed class AdminProjectVerificationService(UniNetDbContext db, IConfigu
             payment.UserId != verification.RequestByUserId ||
             payment.VerificationReservationId != verification.ReservationId ||
             payment.FailureReason is not (TransactionMapping.LatePaymentReview or TransactionMapping.BookingPaymentReview) ||
-            payment.RefundTransactions.Any(r => r.Status is PaymentStatus.Pending or PaymentStatus.Success) ||
+            payment.RefundTransactions.Any(r => (r.Status == PaymentStatus.Pending || r.Status == PaymentStatus.Success) && !(r.RequestSource == RefundRequestSource.System && r.Reason == VerificationPaymentAdjustments.ExcessRefund)) ||
             await db.Transactions.AnyAsync(t => t.Id != payment.Id && t.VerificationId == id &&
                 (t.Status == PaymentStatus.Pending || t.Status == PaymentStatus.Success), ct))
             throw Error("PAYMENT_NOT_RECOVERABLE", "Recovery requires one successful matching payment under booking review and no pending or completed refund.", 409);
@@ -177,9 +177,9 @@ public sealed class AdminProjectVerificationService(UniNetDbContext db, IConfigu
         var payment = await db.Transactions.Include(t => t.RefundTransactions).SingleOrDefaultAsync(t =>
             t.Id == request.TransactionId && t.VerificationId == id, ct)
             ?? throw Error("PAYMENT_NOT_FOUND", "Payment does not belong to this verification.", 404);
-        if (payment.Status != PaymentStatus.Success) throw Error("PAYMENT_NOT_SUCCESSFUL", "Only successful payments can be refunded.", 409);
+        if (!VerificationPaymentAdjustments.Refundable(payment)) throw Error("PAYMENT_NOT_SUCCESSFUL", "Only confirmed received funds can be refunded.", 409);
         var reserved = RefundReservations.Reserved(payment.RefundTransactions);
-        if (request.Amount <= 0 || decimal.Truncate(request.Amount) != request.Amount || request.Amount > payment.Amount - reserved)
+        if (request.Amount <= 0 || decimal.Truncate(request.Amount) != request.Amount || request.Amount > VerificationPaymentAdjustments.Received(payment) - reserved)
             throw Error("INVALID_REFUND_AMOUNT", "Refund must be a positive whole VND amount within the unreserved payment balance.", 409);
         var now = DateTimeOffset.UtcNow;
         var refund = new RefundTransaction { Id = Guid.NewGuid(), TransactionId = payment.Id, Amount = request.Amount,

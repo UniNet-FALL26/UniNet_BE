@@ -43,7 +43,11 @@ public record VerificationAssignmentResponse(Guid Id, Guid AssignedToUserId, Ver
     DateTimeOffset? ReplacedAt = null, string? ReplacementReason = null, Guid? ReplacedById = null, string? AssignedToFullName = null);
 public record VerificationPaymentResponse(Guid TransactionId, Guid PackageId, PaymentStatus Status,
     decimal Amount, DateTimeOffset? PaidAt, List<VerificationRefundResponse> Refunds,
-    bool RequiresManualReview = false, string? FailureReason = null);
+    bool RequiresManualReview = false, string? FailureReason = null, decimal? PaidAmount = null)
+{
+    public decimal? RemainingAmount => PaidAmount.HasValue ? Math.Max(0, Amount - PaidAmount.Value) : null;
+    public decimal? ExcessAmount => PaidAmount.HasValue ? Math.Max(0, PaidAmount.Value - Amount) : null;
+}
 public record VerificationRefundResponse(Guid Id, decimal Amount, PaymentStatus Status, string Reason,
     DateTimeOffset? CompletedAt, Guid? RequestedByUserId = null, DateTimeOffset? RequestedAt = null,
     RefundRequestSource RequestSource = RefundRequestSource.LegacyUnknown);

@@ -11,8 +11,12 @@ public sealed record RefundPaymentSource(Guid TransactionId, Guid RefundId, deci
 public sealed record RefundConfirmation(string PayingAccount, string BankReference, string? DestinationBankId = null,
     string? DestinationAccountNumber = null, decimal? TransferredAmount = null, string? SourceEvidenceReference = null);
 public sealed record FinanceRefundRequest(Guid RequestKey, Guid TransactionId, decimal Amount, string Reason);
-public sealed record FinancePayment(Guid Id, Guid AccountId, string Email, string? FullName, string PackageName, decimal Amount, PaymentStatus Status, string? PaymentMethod, string? PaymentRef, DateTimeOffset CreatedAt, decimal ReservedRefund, FinanceTransactionType? Type = null, Guid? VerificationId = null, Guid? CampaignId = null, short? AppliedCommissionRate = null, decimal? VerificationAssessorAmount = null);
-public sealed record FinanceRefund(Guid Id, Guid TransactionId, decimal Amount, PaymentStatus Status, RefundApproval Approval, string Reason, Guid? RequestedByUserId, DateTimeOffset? RequestedAt, Guid? ReviewedByAccountId, DateTimeOffset? ReviewedAt, string? ReviewReason, string? RefundRef, string? FailureReason, FinanceTransactionType? Type = null, Guid? VerificationId = null, Guid? CampaignId = null, DateTimeOffset? CreatedAt = null);
+public sealed record FinancePayment(Guid Id, Guid AccountId, string Email, string? FullName, string PackageName, decimal Amount, PaymentStatus Status, string? PaymentMethod, string? PaymentRef, DateTimeOffset CreatedAt, decimal ReservedRefund, FinanceTransactionType? Type = null, Guid? VerificationId = null, Guid? CampaignId = null, short? AppliedCommissionRate = null, decimal? VerificationAssessorAmount = null, decimal? PaidAmount = null, string? DiagnosticCode = null)
+{
+    public decimal? RemainingAmount => PaidAmount.HasValue ? Math.Max(0, Amount - PaidAmount.Value) : null;
+    public decimal? ExcessAmount => PaidAmount.HasValue ? Math.Max(0, PaidAmount.Value - Amount) : null;
+}
+public sealed record FinanceRefund(Guid Id, Guid TransactionId, decimal Amount, PaymentStatus Status, RefundApproval Approval, string Reason, Guid? RequestedByUserId, DateTimeOffset? RequestedAt, Guid? ReviewedByAccountId, DateTimeOffset? ReviewedAt, string? ReviewReason, string? RefundRef, string? FailureReason, FinanceTransactionType? Type = null, Guid? VerificationId = null, Guid? CampaignId = null, DateTimeOffset? CreatedAt = null, RefundRequestSource RequestSource = RefundRequestSource.LegacyUnknown);
 public sealed record FinanceSummary(decimal PaymentsReceived, decimal RefundsPaid, decimal WithdrawalsPaid, decimal WalletIncome, decimal PendingWithdrawals, int RefundsAwaitingReview, decimal VerificationPlatformRevenue, decimal VerificationHeldAmount, decimal VerificationAssessorIncome);
 public sealed record FinanceRecipient(Guid AccountId, string Email, string FullName);
 
@@ -33,16 +37,18 @@ public sealed partial class FinanceService
         page = Math.Clamp(page, 1, 1000000); var query = db.Set<WalletEntry>().AsNoTracking();
         return new(await query.OrderByDescending(e => e.CreatedAt).ThenBy(e => e.Id).Skip((page - 1) * 30).Take(30).ToListAsync(ct), page, 30, await query.CountAsync(ct));
     }
-    private static FinanceRefund Map(RefundTransaction r) => new(r.Id, r.TransactionId, r.Amount, r.Status, r.Approval, r.Reason, r.RequestedByUserId, r.RequestedAt, r.ReviewedByAccountId, r.ReviewedAt, r.ReviewReason, r.RefundRef, r.FailureReason, r.Transaction?.VerificationId != null ? FinanceTransactionType.ProjectVerification : r.Transaction?.AdvertisementTransaction != null ? FinanceTransactionType.Advertisement : null, r.Transaction?.VerificationId, r.Transaction?.AdvertisementTransaction?.CampaignId, r.CreatedAt);
+    private static FinanceRefund Map(RefundTransaction r) => new(r.Id, r.TransactionId, r.Amount, r.Status, r.Approval, r.Reason, r.RequestedByUserId, r.RequestedAt, r.ReviewedByAccountId, r.ReviewedAt, r.ReviewReason, r.RefundRef, r.FailureReason, r.Transaction?.VerificationId != null ? FinanceTransactionType.ProjectVerification : r.Transaction?.AdvertisementTransaction != null ? FinanceTransactionType.Advertisement : null, r.Transaction?.VerificationId, r.Transaction?.AdvertisementTransaction?.CampaignId, r.CreatedAt, r.RequestSource);
     public Task<FinanceSummary> SummaryAsync(Guid actor, CancellationToken ct) => ReadFinanceSnapshot(async () => {
         await NotificationPermissionPolicy.RequireAsync(db, actor, NotificationPermissionPolicy.FinanceView, ct);
         var settled = AcceptedVerificationPayments().Where(t => t.VerificationAssessorAmount != null &&
             t.Verification!.FinalizedAt != null && (t.Verification.Status == ProjectVerificationStatus.Verified || t.Verification.Status == ProjectVerificationStatus.Failed));
-        // Include late/duplicate payments and cancelled bookings until the actual refund succeeds.
-        var held = db.Transactions.Where(t => t.VerificationId != null && t.Status == PaymentStatus.Success && !settled.Any(s => s.Id == t.Id));
-        var heldGross = await Sum(held.Select(t => t.Amount), ct);
-        var heldRefunded = await Sum(db.RefundTransactions.Where(r => r.Status == PaymentStatus.Success && held.Any(t => t.Id == r.TransactionId)).Select(r => r.Amount), ct);
-        return new FinanceSummary(await Sum(db.Transactions.Where(t => t.Status == PaymentStatus.Success).Select(t => t.Amount), ct),
+        // Include actual partial/excess funds until refunded; only the service fee is settled.
+        var verificationPayments = db.Transactions.Where(t => t.VerificationId != null);
+        var heldGross = await Sum(verificationPayments.Select(t => t.PaidAmount ?? (t.Status == PaymentStatus.Success ? t.Amount : 0)), ct)
+            - await Sum(settled.Select(t => t.Amount), ct);
+        var heldRefunded = await Sum(db.RefundTransactions.Where(r => r.Status == PaymentStatus.Success &&
+            r.Transaction.VerificationId != null).Select(r => r.Amount), ct);
+        return new FinanceSummary(await Sum(db.Transactions.Select(t => t.PaidAmount ?? (t.Status == PaymentStatus.Success ? t.Amount : 0)), ct),
             await Sum(db.RefundTransactions.Where(t => t.Status == PaymentStatus.Success).Select(t => t.Amount), ct),
             await Sum(db.Set<WalletWithdrawal>().Where(t => t.State == WithdrawalState.Paid).Select(t => t.Amount), ct),
             await Sum(db.Set<WalletEntry>().Where(t => t.Amount > 0).Select(t => t.Amount), ct),
@@ -58,7 +64,7 @@ public sealed partial class FinanceService
         var query = FilterPayments(db.Transactions.AsNoTracking(), type);
         var rows = await query.Include(t => t.AdvertisementTransaction).Include(t => t.User).ThenInclude(p => p.Account).Include(t => t.Package).Include(t => t.RefundTransactions)
             .OrderByDescending(t => t.CreatedAt).ThenBy(t => t.Id).Skip((page - 1) * 30).Take(30).AsSplitQuery().ToListAsync(ct);
-        return new(rows.Select(t => new FinancePayment(t.Id, t.User.AccountId, t.User.Account.Email, t.User.FullName, t.Package.Name, t.Amount, t.Status, t.PaymentMethod, t.PaymentRef, t.CreatedAt, RefundReservations.Reserved(t.RefundTransactions), t.VerificationId != null ? FinanceTransactionType.ProjectVerification : t.AdvertisementTransaction != null ? FinanceTransactionType.Advertisement : null, t.VerificationId, t.AdvertisementTransaction?.CampaignId, t.AppliedCommissionRate, t.VerificationAssessorAmount)).ToArray(), page, 30, await query.CountAsync(ct));
+        return new(rows.Select(t => new FinancePayment(t.Id, t.User.AccountId, t.User.Account.Email, t.User.FullName, t.Package.Name, t.Amount, t.Status, t.PaymentMethod, t.PaymentRef, t.CreatedAt, RefundReservations.Reserved(t.RefundTransactions), t.VerificationId != null ? FinanceTransactionType.ProjectVerification : t.AdvertisementTransaction != null ? FinanceTransactionType.Advertisement : null, t.VerificationId, t.AdvertisementTransaction?.CampaignId, t.AppliedCommissionRate, t.VerificationAssessorAmount, t.PaidAmount, t.FailureReason)).ToArray(), page, 30, await query.CountAsync(ct));
     }
     public async Task<FinancePage<FinanceRefund>> RefundsAsync(Guid actor, int page, CancellationToken ct, FinanceTransactionType? type = null, RefundApproval? approval = null, PaymentStatus? status = null)
     {
@@ -87,8 +93,8 @@ public sealed partial class FinanceService
         await NotificationPermissionPolicy.RequireAsync(db, actor, NotificationPermissionPolicy.PayoutConfirm, ct);
         var row = await db.RefundTransactions.AsNoTracking().Include(r => r.Transaction)
             .SingleOrDefaultAsync(r => r.Id == id, ct) ?? throw Error("NOT_FOUND", "Refund not found.", 404);
-        if (row.Status != PaymentStatus.Pending || row.Transaction.Status != PaymentStatus.Success)
-            throw Error("INVALID_STATE", "Only pending refunds of successful payments may be inspected.");
+        if (row.Status != PaymentStatus.Pending || !VerificationPaymentAdjustments.Refundable(row.Transaction))
+            throw Error("INVALID_STATE", "Only pending refunds of confirmed received funds may be inspected.");
         return await LookupSourceAsync(row, ct);
     }
 
@@ -101,18 +107,22 @@ public sealed partial class FinanceService
         ProviderPaymentResult result;
         try { result = await paymentProvider.GetPaymentStatusAsync(t.ProviderOrderCode, ct); }
         catch (PaymentProviderException) { return Unknown("PAYMENT_SOURCE_UNAVAILABLE"); }
-        if (result.Status != PaymentStatus.Success || result.OrderCode != t.ProviderOrderCode ||
+        var received = VerificationPaymentAdjustments.Received(t);
+        if (result.Status != t.Status || result.OrderCode != t.ProviderOrderCode ||
             result.PaymentLinkId != t.ProviderPaymentLinkId || result.Currency != "VND" ||
-            result.AmountVnd != t.Amount || result.AmountPaidVnd != t.Amount)
+            result.AmountVnd != t.Amount || result.AmountPaidVnd != received)
             return Unknown("PAYMENT_SOURCE_MISMATCH");
-        // Do not guess a sender or combine distinct incoming transfers.
-        if (result.Sources is { Count: > 1 }) return Unknown("PAYMENT_SOURCE_MULTIPLE");
-        if (result.Sources is not { Count: 1 } sources || sources[0].Amount != t.Amount ||
-            string.IsNullOrWhiteSpace(sources[0].Reference) ||
-            (!string.IsNullOrWhiteSpace(t.PaymentRef) && t.PaymentRef != sources[0].Reference) ||
-            string.IsNullOrWhiteSpace(sources[0].BankId) || string.IsNullOrWhiteSpace(sources[0].AccountNumber))
+        if (result.Sources is not { Count: > 0 } sources || sources.Sum(s => s.Amount) != received ||
+            sources.Any(s => s.Amount <= 0 || string.IsNullOrWhiteSpace(s.Reference) || string.IsNullOrWhiteSpace(s.BankId) ||
+                string.IsNullOrWhiteSpace(s.AccountNumber)) ||
+            sources.Select(s => s.Reference).Distinct().Count() != sources.Count ||
+            (!string.IsNullOrWhiteSpace(t.PaymentRef) && !sources.Any(s => s.Reference == t.PaymentRef)))
             return Unknown("PAYMENT_SOURCE_INCOMPLETE");
-        return new(t.Id, row.Id, row.Amount, sources[0], false, null);
+        // Multiple transfers may be combined only when the verified original account is identical.
+        if ((!t.VerificationId.HasValue && sources.Count > 1) ||
+            sources.Any(s => s.BankId != sources[0].BankId || s.AccountNumber != sources[0].AccountNumber))
+            return Unknown("PAYMENT_SOURCE_MULTIPLE");
+        return new(t.Id, row.Id, row.Amount, sources[0] with { Amount = received }, false, null);
     }
 
     public async Task<FinanceRefund> CreateRefundAsync(Guid actor, FinanceRefundRequest request, CancellationToken ct)
@@ -129,7 +139,7 @@ public sealed partial class FinanceService
                 return Map(old);
             }
             var payment = await db.Transactions.Include(t => t.RefundTransactions).Include(t => t.AdvertisementTransaction).ThenInclude(a => a!.Campaign).Include(t => t.Verification).SingleOrDefaultAsync(t => t.Id == request.TransactionId, ct) ?? throw Error("NOT_FOUND", "Payment not found.", 404);
-            if (payment.Status != PaymentStatus.Success || request.Amount > payment.Amount - RefundReservations.Reserved(payment.RefundTransactions)) throw Error("INVALID_REFUND_AMOUNT", "Refund exceeds the unreserved successful payment balance.");
+            if (!VerificationPaymentAdjustments.Refundable(payment) || request.Amount > VerificationPaymentAdjustments.Received(payment) - RefundReservations.Reserved(payment.RefundTransactions)) throw Error("INVALID_REFUND_AMOUNT", "Refund exceeds the unreserved confirmed funds.");
             if (payment.Verification is { BookingStatus: VerificationBookingStatus.Confirmed } &&
                 payment.FailureReason == null) throw Error("VERIFICATION_ACTIVE", "Cancel the verification before refunding an accepted payment.");
             if (payment.AdvertisementTransaction?.Campaign.StartedAt != null)
@@ -149,8 +159,9 @@ public sealed partial class FinanceService
             var creator = await db.UserProfiles.Where(p => p.Id == row.RequestedByUserId).Select(p => (Guid?)p.AccountId).SingleOrDefaultAsync(ct);
             if (creator == actor) throw Error("SECOND_REVIEWER_REQUIRED", "Another authorized staff member must review this refund.", 403);
             if (row.Approval != RefundApproval.Pending || row.Status != PaymentStatus.Pending || row.DispatchStartedAt != null) throw Error("INVALID_STATE", "Refund cannot be reviewed in its current state.");
-            if (!request.Approve && row.Reason == VerificationDeadlineTasks.AssessorCancellation)
-                throw Error("MANDATORY_REFUND", "A cancelled assessment must be refunded; resolve any evidence issues instead of rejecting.");
+            if (!request.Approve && (row.Reason == VerificationDeadlineTasks.AssessorCancellation ||
+                (row.RequestSource == RefundRequestSource.System && VerificationPaymentAdjustments.IsAdjustment(row.Reason))))
+                throw Error("MANDATORY_REFUND", "Confirmed funds must be refunded; resolve any evidence issues instead of rejecting.");
             row.Approval = request.Approve ? RefundApproval.Approved : RefundApproval.Rejected;
             if (!request.Approve) row.Status = PaymentStatus.Failed;
             row.ReviewedByAccountId = actor; row.ReviewedAt = DateTimeOffset.UtcNow; row.ReviewReason = reason; row.UpdatedAt = row.ReviewedAt.Value; row.Transaction.UpdatedAt = row.UpdatedAt;
@@ -170,7 +181,7 @@ public sealed partial class FinanceService
             if (string.Equals(row.Transaction.PaymentMethod, "PayOS", StringComparison.OrdinalIgnoreCase))
                 paying = "UNINET-MB"; // platform payout alias; never persist the customer's bank account
             if (row.Status == PaymentStatus.Success && row.ManualPayingAccount == paying && row.ManualBankReference == reference) return Map(row);
-            if (row.Approval is not (RefundApproval.Approved or RefundApproval.NotRequired) || row.Status != PaymentStatus.Pending || row.DispatchStartedAt != null || row.Transaction.Status != PaymentStatus.Success)
+            if (row.Approval is not (RefundApproval.Approved or RefundApproval.NotRequired) || row.Status != PaymentStatus.Pending || row.DispatchStartedAt != null || !VerificationPaymentAdjustments.Refundable(row.Transaction))
                 throw Error("INVALID_STATE", "Only an approved, undispatched manual refund may be confirmed.");
             if (row.Transaction.AdvertisementTransaction?.Campaign.StartedAt != null)
                 throw Error("CAMPAIGN_ALREADY_STARTED", "A campaign that has started cannot be refunded.");

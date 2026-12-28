@@ -4824,6 +4824,10 @@ namespace UniNet.Infrastructure.Data.Migrations
                     b.Property<DateTimeOffset?>("PaidAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<decimal?>("PaidAmount")
+                        .HasPrecision(18, 0)
+                        .HasColumnType("numeric(18,0)");
+
                     b.Property<string>("PaymentMethod")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -4893,6 +4897,8 @@ namespace UniNet.Infrastructure.Data.Migrations
                             t.HasCheckConstraint("CK_Transactions_Amount", "\"Amount\" >= 0");
 
                             t.HasCheckConstraint("CK_Transactions_AppliedCommissionRate", "\"AppliedCommissionRate\" BETWEEN 0 AND 100");
+
+                            t.HasCheckConstraint("CK_Transactions_PaidAmount", "\"PaidAmount\" >= 0");
 
                             t.HasCheckConstraint("CK_Transactions_Status", "\"Status\" BETWEEN 0 AND 2");
                         });

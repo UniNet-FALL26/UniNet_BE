@@ -60,7 +60,7 @@ public static class ProjectVerificationMapping
                         .Select(r => new VerificationRefundResponse(r.Id, r.Amount, r.Status, r.Reason,
                             r.Status == PaymentStatus.Success ? r.CompletedAt : null, r.RequestedByUserId, r.RequestedAt, r.RequestSource)).ToList(),
                     v.FailureReason is TransactionMapping.LatePaymentReview or TransactionMapping.BookingPaymentReview or
-                        TransactionMapping.DuplicatePaymentReview or "PARTIAL_PAYMENT_REVIEW_REQUIRED", v.FailureReason)).ToList(),
+                        TransactionMapping.DuplicatePaymentReview or "PARTIAL_PAYMENT_REVIEW_REQUIRED", v.FailureReason, v.PaidAmount)).ToList(),
             ToFinalResponse(verification), verification.CancellationReason, verification.CancelledAt,
             Services.ProjectAssessmentPolicy.ReadRubric(verification.AssessmentRubricJson), verification.ProjectSnapshotCapturedAt,
             deadline.DueAt, deadline.IsEstimated, deadline.Reminder);
