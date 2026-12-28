@@ -35,6 +35,15 @@ public sealed class ProjectService(UniNetDbContext db,
                     .SetProperty(p => p.CompletedAt, now), ct);
             Require(updated == 1, "INVALID_STATUS_TRANSITION", "Only an Active project can become Completed.", 409);
 
+            var details = await db.ProjectDetails.SingleOrDefaultAsync(d => d.ProjectId == request.ProjectId, ct);
+            if (details == null)
+            {
+                details = new ProjectDetail { ProjectId = request.ProjectId };
+                db.ProjectDetails.Add(details);
+            }
+            ProjectTimeline.Apply(details, project.CreatedAt, now);
+            details.UpdatedAt = now;
+
             await db.ProjectJoinRequests.Where(r => r.ProjectId == request.ProjectId && r.Status == ProjectJoinRequestStatus.Pending &&
                     r.RequestType == ProjectRequestType.Apply)
                 .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, ProjectJoinRequestStatus.Expired)
@@ -183,7 +192,7 @@ public sealed class ProjectService(UniNetDbContext db,
         };
 
         project.Details = new() { ProjectId = project.Id,
-            StartDate = DateOnly.FromDateTime(project.CreatedAt.ToOffset(TimeSpan.FromHours(7)).DateTime),
+            StartDate = ProjectTimeline.Day(project.CreatedAt),
             StartDateIsCreationDate = true };
 
         var positions = new List<ProjectPosition>();

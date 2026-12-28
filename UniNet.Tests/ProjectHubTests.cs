@@ -198,7 +198,7 @@ public sealed class ProjectHubTests
     }
 
     [Fact]
-    public async Task NewProjectTimelineUsesCreationDayAndEditableEndDate()
+    public async Task NewProjectTimelineIgnoresClientDatesBeforeCompletion()
     {
         await using var f = await Fixture.Create();
         var p = await f.CreateActive(new() { Title = "Timeline", Description = "Dates" });
@@ -208,45 +208,50 @@ public sealed class ProjectHubTests
         await Assert.ThrowsAsync<ProjectException>(() => f.Service.UpdateAsync(p.Id, f.Other.Id,
             new() { Timeline = new(start, null) }, default));
         var revisedStart = start.AddYears(-2);
-        var revised = await f.Service.UpdateAsync(p.Id, f.Owner.Id,
-            new() { Timeline = new(revisedStart, null) }, default);
-        Assert.Equal(revisedStart, revised.Details.StartDate);
-        await Assert.ThrowsAsync<ProjectException>(() => f.Service.UpdateAsync(p.Id, f.Owner.Id,
-            new() { Timeline = new(start, start.AddDays(-1)) }, default));
-        await Assert.ThrowsAsync<ProjectException>(() => f.Service.UpdateAsync(p.Id, f.Owner.Id,
-            new() { Timeline = new(start, start.AddDays(2)) }, default));
-        var saved = await f.Service.UpdateAsync(p.Id, f.Owner.Id, new() { Timeline = new(revisedStart, start) }, default);
-        Assert.Equal(start, saved.Details.ActualEndDate); Assert.Equal(1, saved.Status);
+        var saved = await f.Service.UpdateAsync(p.Id, f.Owner.Id, new() {
+            Timeline = new(revisedStart, start),
+            Details = p.Details with { StartDate = revisedStart, ActualEndDate = start,
+                StartDateIsCreationDate = false, CompletedAt = DateTimeOffset.UtcNow, Description = "Edited" }
+        }, default);
+        Assert.Equal(start, saved.Details.StartDate);
+        Assert.Null(saved.Details.ActualEndDate); Assert.Equal(1, saved.Status);
+        Assert.Null(saved.Details.CompletedAt);
+        Assert.Equal("Edited", saved.Details.Description);
         Assert.Null((await f.Db.Projects.SingleAsync()).CompletedAt);
         f.Db.ChangeTracker.Clear();
         var reloaded = await f.Service.GetAsync(p.Id, f.Owner.Id, default);
-        Assert.Equal(start, reloaded.Details.ActualEndDate);
-        Assert.Equal(revisedStart, reloaded.Details.StartDate);
+        Assert.Null(reloaded.Details.ActualEndDate);
+        Assert.Equal(start, reloaded.Details.StartDate);
+        var stored = await f.Db.ProjectDetails.SingleAsync();
+        Assert.Equal(start, stored.StartDate);
+        Assert.Null(stored.ActualEndDate);
+        Assert.True(stored.StartDateIsCreationDate);
     }
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task StartDateCanBeCorrectedWithoutChangingCompletionDates(bool throughDetails)
+    public async Task CompletedProjectIgnoresClientDateChanges(bool throughDetails)
     {
         await using var f = await Fixture.Create();
         var created = await f.Internal();
         var completed = await f.Service.CompleteAsync(created.Id, f.Owner.Id, default);
         var earlierStart = completed.Details.StartDate!.Value.AddYears(-3);
         var update = throughDetails
-            ? new UpdateHubProjectRequest { Details = completed.Details with { StartDate = earlierStart } }
-            : new UpdateHubProjectRequest { Timeline = new(earlierStart, completed.Details.ActualEndDate) };
+            ? new UpdateHubProjectRequest { Details = completed.Details with { StartDate = earlierStart,
+                ActualEndDate = earlierStart, CompletedAt = DateTimeOffset.UtcNow.AddYears(-3) } }
+            : new UpdateHubProjectRequest { Timeline = new(earlierStart, earlierStart) };
         var saved = await f.Service.UpdateAsync(created.Id, f.Owner.Id, update, default);
-        Assert.Equal(earlierStart, saved.Details.StartDate);
+        Assert.Equal(completed.Details.StartDate, saved.Details.StartDate);
         Assert.Equal(completed.Details.ActualEndDate, saved.Details.ActualEndDate);
         Assert.Equal(completed.Details.CompletedAt, saved.Details.CompletedAt);
-        await Assert.ThrowsAsync<ProjectException>(() => f.Service.UpdateAsync(created.Id, f.Owner.Id,
-            throughDetails ? new() { Details = saved.Details with { StartDate = completed.Details.ActualEndDate!.Value.AddDays(1) } }
-                : new() { Timeline = new(completed.Details.ActualEndDate!.Value.AddDays(1), completed.Details.ActualEndDate) }, default));
+        var repeated = await f.Service.CompleteAsync(created.Id, f.Owner.Id, default);
+        Assert.Equal(completed.Details.CompletedAt, repeated.Details.CompletedAt);
+        Assert.Equal(completed.Details.ActualEndDate, repeated.Details.ActualEndDate);
     }
 
     [Fact]
-    public async Task ExistingProjectsKeepManualDatesAndOtherPatchesPreserveTimeline()
+    public async Task ExistingProjectsWithoutDetailsUseLifecycleDates()
     {
         await using var f = await Fixture.Create();
         var p = await f.Internal();
@@ -254,29 +259,34 @@ public sealed class ProjectHubTests
         if (stored.Details != null) f.Db.ProjectDetails.Remove(stored.Details);
         stored.Details = null; await f.Db.SaveChangesAsync(); f.Db.ChangeTracker.Clear();
         var legacy = await f.Service.GetAsync(p.Id, f.Owner.Id, default);
-        Assert.Null(legacy.Details.StartDate);
-        Assert.Null(legacy.Details.ActualEndDate); Assert.False(legacy.Details.StartDateIsCreationDate);
+        Assert.Equal(DateOnly.FromDateTime(legacy.CreatedAt.ToOffset(TimeSpan.FromHours(7)).DateTime), legacy.Details.StartDate);
+        Assert.Null(legacy.Details.ActualEndDate); Assert.True(legacy.Details.StartDateIsCreationDate);
         var start = new DateOnly(2020, 1, 1); var actual = start.AddMonths(3);
         var saved = await f.Service.UpdateAsync(p.Id, f.Owner.Id, new() { Timeline = new(start, actual) }, default);
-        Assert.Equal(start, saved.Details.StartDate); Assert.Equal(actual, saved.Details.ActualEndDate);
+        Assert.Equal(legacy.Details.StartDate, saved.Details.StartDate); Assert.Null(saved.Details.ActualEndDate);
         saved = await f.Service.UpdateAsync(p.Id, f.Owner.Id, new() { Title = "Changed" }, default);
-        Assert.Equal(actual, saved.Details.ActualEndDate);
+        Assert.Null(saved.Details.ActualEndDate);
         saved = await f.Service.UpdateAsync(p.Id, f.Owner.Id, new() { Timeline = new(null, null) }, default);
-        Assert.Null(saved.Details.StartDate); Assert.Null(saved.Details.ActualEndDate);
+        Assert.Equal(legacy.Details.StartDate, saved.Details.StartDate); Assert.Null(saved.Details.ActualEndDate);
     }
 
     [Fact]
-    public async Task CompletionCannotPrecedeCorrectedStartDate()
+    public async Task LegacyManualDatesCannotPreventCompletion()
     {
         await using var f = await Fixture.Create();
         var created = await f.Internal();
-        await f.Service.UpdateAsync(created.Id, f.Owner.Id, new() {
-            Timeline = new(created.Details.StartDate!.Value.AddDays(10), null)
-        }, default);
-        await Assert.ThrowsAsync<ProjectException>(() => f.Service.CompleteAsync(created.Id, f.Owner.Id, default));
+        var detail = await f.Db.ProjectDetails.SingleAsync();
+        detail.StartDate = created.Details.StartDate!.Value.AddDays(10);
+        detail.ActualEndDate = detail.StartDate.Value.AddDays(10);
+        detail.StartDateIsCreationDate = false;
+        await f.Db.SaveChangesAsync();
+        var completed = await f.Service.CompleteAsync(created.Id, f.Owner.Id, default);
         f.Db.ChangeTracker.Clear();
-        var unchanged = await f.Service.GetAsync(created.Id, f.Owner.Id, default);
-        Assert.Equal(1, unchanged.Status); Assert.Null(unchanged.Details.CompletedAt);
+        var reloaded = await f.Service.GetAsync(created.Id, f.Owner.Id, default);
+        Assert.Equal((short)ProjectStatus.Completed, reloaded.Status);
+        Assert.Equal(created.Details.StartDate, reloaded.Details.StartDate);
+        Assert.Equal(DateOnly.FromDateTime(completed.Details.CompletedAt!.Value.ToOffset(TimeSpan.FromHours(7)).DateTime),
+            reloaded.Details.ActualEndDate);
     }
 
     [Fact]
@@ -293,15 +303,42 @@ public sealed class ProjectHubTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task CompletionOnlyAutofillsActualDateForProjectsWithAutomaticStart(bool automatic)
+    public async Task CompletionAlwaysStampsEndDateRegardlessOfLegacyFlag(bool automatic)
     {
         await using var f = await Fixture.Create();
         var p = await f.Internal();
         (await f.Db.ProjectDetails.SingleAsync()).StartDateIsCreationDate = automatic;
         await f.Db.SaveChangesAsync();
         var completed = await f.Service.CompleteAsync(p.Id, f.Owner.Id, default);
-        Assert.Equal(automatic ? completed.Details.StartDate : null, completed.Details.ActualEndDate);
+        Assert.Equal(DateOnly.FromDateTime(completed.Details.CompletedAt!.Value.ToOffset(TimeSpan.FromHours(7)).DateTime),
+            completed.Details.ActualEndDate);
         Assert.NotNull(completed.Details.CompletedAt);
+    }
+
+    [Fact]
+    public async Task CompletingThroughPatchIgnoresSuppliedDatesAndCapturesSystemTimeline()
+    {
+        await using var f = await Fixture.Create();
+        var p = await f.Internal();
+        var stored = await f.Db.Projects.SingleAsync();
+        // UTC evening belongs to the next calendar day in Vietnam.
+        stored.CreatedAt = new DateTimeOffset(2025, 1, 1, 18, 30, 0, TimeSpan.Zero);
+        await f.Db.SaveChangesAsync();
+        var completed = await f.Service.UpdateAsync(p.Id, f.Owner.Id, new()
+        {
+            Status = (short)ProjectStatus.Completed,
+            Timeline = new(new(2020, 1, 1), new(2020, 1, 2)),
+            Details = p.Details with { StartDate = new(2020, 1, 1), ActualEndDate = new(2020, 1, 2) }
+        }, default);
+        Assert.Equal(new DateOnly(2025, 1, 2), completed.Details.StartDate);
+        Assert.Equal(DateOnly.FromDateTime(completed.Details.CompletedAt!.Value.ToOffset(TimeSpan.FromHours(7)).DateTime),
+            completed.Details.ActualEndDate);
+        var version = await f.Service.VersionDetailAsync(p.Id, completed.Version, f.Owner.Id, default);
+        Assert.Equal(completed.Details.StartDate, version.Project.Details!.StartDate);
+        Assert.Equal(completed.Details.ActualEndDate, version.Project.Details.ActualEndDate);
+        var ignored = await f.Service.UpdateAsync(p.Id, f.Owner.Id, new() { Timeline = new(null, null) }, default);
+        Assert.Equal(completed.Version, ignored.Version);
+        Assert.Equal(completed.Details.ActualEndDate, ignored.Details.ActualEndDate);
     }
 
     [Theory]
@@ -579,15 +616,17 @@ public sealed class ProjectHubTests
     }
 
     [Fact]
-    public async Task DangerousUrlsAndInvalidDatesAreRejectedBeforeSaving()
+    public async Task DangerousUrlsAreRejectedAndClientTimelineIsIgnored()
     {
         await using var f = await Fixture.Create();
         await Assert.ThrowsAsync<ProjectException>(() => f.Service.CreateAsync(f.Owner.Id,
             new() { Title = "Bad", Description = "Bad", LogoUrl = "javascript:alert(1)" }, default));
         Assert.Empty(await f.Db.Projects.ToListAsync());
         var p = await f.Internal();
-        await Assert.ThrowsAsync<ProjectException>(() => f.Service.UpdateAsync(p.Id, f.Owner.Id,
-            new() { Timeline = new(new(2026, 12, 1), new(2026, 11, 1)) }, default));
+        var updated = await f.Service.UpdateAsync(p.Id, f.Owner.Id,
+            new() { Timeline = new(new(2026, 12, 1), new(2026, 11, 1)) }, default);
+        Assert.Equal(p.Details.StartDate, updated.Details.StartDate);
+        Assert.Null(updated.Details.ActualEndDate);
     }
 
     [Theory]

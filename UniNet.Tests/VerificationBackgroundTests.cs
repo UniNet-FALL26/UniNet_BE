@@ -72,6 +72,10 @@ public sealed partial class ProjectVerificationTests
         var completedProject = await f.Db.Projects.SingleAsync();
         Assert.Equal(ProjectStatus.Completed, completedProject.Status);
         Assert.Equal(result.CompletedAt, completedProject.CompletedAt);
+        var timeline = await f.Db.ProjectDetails.SingleAsync(d => d.ProjectId == f.Project.Id);
+        Assert.Equal(DateOnly.FromDateTime(completedProject.CreatedAt.ToOffset(TimeSpan.FromHours(7)).DateTime), timeline.StartDate);
+        Assert.Equal(DateOnly.FromDateTime(result.CompletedAt!.Value.ToOffset(TimeSpan.FromHours(7)).DateTime), timeline.ActualEndDate);
+        Assert.True(timeline.StartDateIsCreationDate);
         var cycle = await f.Db.ContributionCycles.Include(c => c.Participants).SingleAsync();
         Assert.Equal(result.CompletedAt, cycle.OpenedAt);
         Assert.Equal(f.Owner.Profile!.Id, cycle.OpenedById);

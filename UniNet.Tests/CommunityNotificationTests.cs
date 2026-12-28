@@ -86,7 +86,7 @@ public sealed class CommunityNotificationTests
             Assert.Equal(owner.Profile!.Id, document.UploadedBy!.Id);
             Assert.Equal("Demo", Assert.Single(content.Details.Media).Name);
             Assert.Equal("https://example.test", Assert.Single(content.Details.Links).Url);
-            Assert.Equal(new DateOnly(2026, 12, 1), content.Details.StartDate);
+            Assert.Equal(DateOnly.FromDateTime(project.CreatedAt.ToOffset(TimeSpan.FromHours(7)).DateTime), content.Details.StartDate);
             Assert.Equal("Software engineering", content.Specialization!.Name);
             Assert.Equal("Looking for developers", content.Recruitment!.Description);
             Assert.Equal("Developer", Assert.Single(content.Recruitment.Positions).Name);
