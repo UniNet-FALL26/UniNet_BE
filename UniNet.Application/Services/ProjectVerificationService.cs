@@ -123,7 +123,7 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
                     var closed = await payments.CloseForRescheduleAsync(verificationId, payment.Id, accountId, ct);
                     Require(closed.Status != PaymentStatus.Success, "BOOKING_ALREADY_PAID", "The schedule cannot be changed after payment.", 409);
                     Require(closed.Status == PaymentStatus.Failed && !closed.RequiresReview && !closed.ReconciliationRequired,
-                        "PAYMENT_RECONCILIATION_REQUIRED", "The previous checkout must be confirmed unpaid and closed before changing the schedule.", 409);
+                        "PAYMENT_RECONCILIATION_REQUIRED", "The previous checkout must be closed with a confirmed payment amount before changing the schedule.", 409);
                 }
             }
             // A previous reconcile/checkout may have left tracked state in this request scope.
@@ -263,7 +263,8 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
         Require(verification.BookingStatus != VerificationBookingStatus.Legacy, "LEGACY_BOOKING_REVIEW_REQUIRED",
             "Review the historical booking before changing its schedule.", 409);
         Require(verification.BookingStatus != VerificationBookingStatus.Confirmed &&
-            !verification.Transactions.Any(v => v.Status == PaymentStatus.Success),
+            !verification.Transactions.Any(v => v.Status == PaymentStatus.Success &&
+                v.FailureReason != TransactionMapping.DuplicatePaymentReview),
             "BOOKING_ALREADY_PAID", "The schedule cannot be changed after payment.", 409);
     }
 

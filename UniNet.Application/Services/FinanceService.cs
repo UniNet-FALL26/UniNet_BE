@@ -65,7 +65,7 @@ public sealed partial class FinanceService(UniNetDbContext db, UniNet.Applicatio
         t.Verification.BookingStatus == VerificationBookingStatus.Confirmed && t.Verification.BookingConfirmedAt != null &&
         t.PackageId == t.Verification.PackageId && t.UserId == t.Verification.RequestByUserId &&
         t.VerificationReservationId == t.Verification.ReservationId &&
-        !t.RefundTransactions.Any(r => r.Status == PaymentStatus.Pending || r.Status == PaymentStatus.Success));
+        !t.RefundTransactions.Any(r => (r.Status == PaymentStatus.Pending || r.Status == PaymentStatus.Success) && !(r.RequestSource == RefundRequestSource.System && r.Reason == VerificationPaymentAdjustments.ExcessRefund)));
 
     private IQueryable<Transaction> PendingVerificationPayments(Guid owner) => AcceptedVerificationPayments().Where(t =>
         t.VerificationAssessorAmount != null && t.Verification!.Status == ProjectVerificationStatus.Pending &&
@@ -75,7 +75,7 @@ public sealed partial class FinanceService(UniNetDbContext db, UniNet.Applicatio
         !db.Transactions.Any(other => other.Id != t.Id && other.VerificationId == t.VerificationId &&
             other.Status == PaymentStatus.Success && other.FailureReason == null && other.PackageId == t.PackageId &&
             other.UserId == t.UserId && other.VerificationReservationId == t.VerificationReservationId &&
-            !other.RefundTransactions.Any(r => r.Status == PaymentStatus.Pending || r.Status == PaymentStatus.Success)));
+            !other.RefundTransactions.Any(r => (r.Status == PaymentStatus.Pending || r.Status == PaymentStatus.Success) && !(r.RequestSource == RefundRequestSource.System && r.Reason == VerificationPaymentAdjustments.ExcessRefund))));
 
     // Read all displayed wallet figures from one database snapshot; a report may settle concurrently.
     private async Task<T> ReadFinanceSnapshot<T>(Func<Task<T>> read, CancellationToken ct)

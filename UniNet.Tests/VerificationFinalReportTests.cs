@@ -79,6 +79,36 @@ public sealed partial class ProjectVerificationTests
     }
 
     [Fact]
+    public async Task ExcessRefundDoesNotReduceAssessmentCommissionOrServiceRevenue()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var data = await PrepareFinalReportAsync(f);
+        var payment = await f.Db.Transactions.SingleAsync();
+        var fee = payment.Amount;
+        var commission = payment.VerificationAssessorAmount!.Value;
+        payment.PaidAmount = fee + 5000;
+        var refund = new RefundTransaction
+        {
+            TransactionId = payment.Id, Amount = 5000, Status = PaymentStatus.Pending,
+            Approval = RefundApproval.Pending, Reason = "VERIFICATION_OVERPAYMENT",
+            RequestSource = RefundRequestSource.System, PaymentProvider = "Manual"
+        };
+        f.Db.RefundTransactions.Add(refund);
+        await f.Db.SaveChangesAsync();
+        var finance = new FinanceService(f.Db);
+        Assert.Equal(commission, (await finance.WalletAsync(data.Staff.AccountId, default)).PendingBalance);
+        await new ReportService(f.Db).SubmitAsync(data.Staff.AccountId, FinalReport(data.Assignment));
+        var summary = await finance.SummaryAsync(f.Other.Id, default);
+        Assert.Equal(fee + 5000, summary.PaymentsReceived);
+        Assert.Equal(5000m, summary.VerificationHeldAmount);
+        Assert.Equal(fee - commission, summary.VerificationPlatformRevenue);
+        Assert.Equal(commission, (await finance.WalletAsync(data.Staff.AccountId, default)).Available);
+        (await f.Db.RefundTransactions.SingleAsync()).Status = PaymentStatus.Success;
+        await f.Db.SaveChangesAsync();
+        Assert.Equal(0m, (await finance.SummaryAsync(f.Other.Id, default)).VerificationHeldAmount);
+    }
+
+    [Fact]
     public async Task CancelledVerificationRemainsHeldUntilRefundActuallySucceeds()
     {
         await using var f = await Fixture.CreateAsync();

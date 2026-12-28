@@ -14,6 +14,8 @@ namespace UniNet.Domain.Entities
         public Guid PackageId { get; set; }
         public PaymentStatus Status { get; set; }
         public decimal Amount { get; set; }
+        // Cumulative amount confirmed by the provider, independent of the package price.
+        public decimal? PaidAmount { get; set; }
         public decimal? VerificationAssessorAmount { get; set; }
         public short? AppliedCommissionRate { get; set; }
         public string? PaymentRef { get; set; }

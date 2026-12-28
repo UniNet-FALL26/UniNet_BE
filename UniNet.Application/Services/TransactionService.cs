@@ -32,7 +32,7 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
             var attempts = await db.Transactions.AsNoTracking()
                 .Where(t => t.VerificationId == verificationId)
                 .OrderByDescending(t => t.CreatedAt).ThenBy(t => t.Id).ToListAsync(ct);
-            Require(!attempts.Any(t => t.Status == PaymentStatus.Success), "VERIFICATION_ALREADY_PAID",
+            Require(!attempts.Any(t => t.Status == PaymentStatus.Success && t.FailureReason != TransactionMapping.DuplicatePaymentReview), "VERIFICATION_ALREADY_PAID",
                 "This verification already has a successful payment.", 409);
             var reservationNow = DateTimeOffset.UtcNow;
             Require(verification.BookingStatus == VerificationBookingStatus.Held && verification.ReservationId.HasValue &&
@@ -134,14 +134,15 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
         return await ReconcilePaymentAsync(transaction, transaction.VerificationId.Value, ct);
     }
 
-    // Close an unpaid checkout before moving its reservation. Expiry alone does not prove zero paid.
+    // Close an unpaid checkout, or an expired partial checkout, before moving its reservation.
+    // Expiry alone does not establish a provider-confirmed received amount.
     internal async Task<TransactionResponse> CloseForRescheduleAsync(Guid verificationId, Guid transactionId,
         Guid accountId, CancellationToken ct)
     {
         await GetOwnedVerificationAsync(verificationId, accountId, ct);
         var transaction = await db.Transactions.AsNoTracking().SingleOrDefaultAsync(t =>
             t.Id == transactionId && t.VerificationId == verificationId, ct) ?? throw NotFound();
-        if (transaction.Status != PaymentStatus.Pending || TransactionMapping.ToResponse(transaction, verificationId).RequiresReview)
+        if (transaction.Status != PaymentStatus.Pending)
             return TransactionMapping.ToResponse(transaction, verificationId);
         Require(transaction.PaymentMethod == provider.Name && !string.IsNullOrWhiteSpace(transaction.ProviderOrderCode),
             "UNSUPPORTED_PAYMENT_PROVIDER", "This payment provider cannot close the checkout.", 409);
@@ -150,7 +151,10 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
             var result = await provider.GetPaymentStatusAsync(transaction.ProviderOrderCode!, ct);
             using var persistence = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             var response = await ApplyAsync(transaction.Id, result, persistence.Token);
-            if (response.Status != PaymentStatus.Pending || response.RequiresReview || result.AmountPaidVnd != 0 ||
+            var mayClose = result.AmountPaidVnd == 0 ||
+                (transaction.ExpiredAt <= DateTimeOffset.UtcNow && result.AmountPaidVnd > 0 && result.AmountPaidVnd < transaction.Amount);
+            if (response.Status != PaymentStatus.Pending || response.RequiresReview || !mayClose ||
+                response.PaidAmount != result.AmountPaidVnd ||
                 result.Status != PaymentStatus.Pending)
                 return response;
             result = await provider.CancelPaymentAsync(transaction.ProviderOrderCode!, ct);
@@ -184,8 +188,6 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
     {
         Require(transaction.PaymentMethod == provider.Name && !string.IsNullOrWhiteSpace(transaction.ProviderOrderCode),
             "UNSUPPORTED_PAYMENT_PROVIDER", "This payment provider is not supported for reconciliation.", 409);
-        if (transaction.Status == PaymentStatus.Success)
-            return TransactionMapping.ToResponse(transaction, verificationId);
         ProviderPaymentResult result;
         try { result = await provider.GetPaymentStatusAsync(transaction.ProviderOrderCode, ct); }
         catch (PaymentProviderException ex)
@@ -208,8 +210,17 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
         // PayOS sends signed test data when registering a webhook. Unmatched or other-use-case
         // events are acknowledged without changing the shared advertisement ledger.
         if (!transactionId.HasValue) return new(true, false);
-        await ApplyAsync(transactionId.Value, result, ct);
-        return new(true, result.Status == PaymentStatus.Success);
+        // A signed event can represent one transfer, not the cumulative order total.
+        if (result.IsTransferEvent)
+        {
+            var order = await provider.GetPaymentStatusAsync(result.OrderCode, ct);
+            Require(order.OrderCode == result.OrderCode && order.PaymentLinkId == result.PaymentLinkId &&
+                order.AmountPaidVnd.HasValue && (result.Status != PaymentStatus.Success || order.AmountPaidVnd >= result.AmountVnd),
+                "PAYMENT_RECONCILIATION_REQUIRED", "The provider has not yet confirmed this transfer.", 409);
+            result = order with { Reference = order.Reference ?? result.Reference };
+        }
+        var applied = await ApplyAsync(transactionId.Value, result, ct);
+        return new(true, applied.Status == PaymentStatus.Success);
     }
 
     // Only the backend worker calls this; no user-triggered refund or reconciliation authorization is bypassed by a route.
@@ -222,14 +233,23 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
             (t.UpdatedAt <= retryCutoff ||
              (t.ExpiredAt > now && t.ProviderPaymentLinkId != null && t.UpdatedAt <= activeCheckoutCutoff &&
               (t.FailureReason == null || t.FailureReason == "PARTIAL_PAYMENT_PENDING"))))
-            .OrderBy(t => t.UpdatedAt).Select(t => new { t.Id, t.ProviderOrderCode }).Take(50).ToListAsync(ct);
+            .OrderBy(t => t.UpdatedAt).Select(t => new { t.Id, t.ProviderOrderCode, t.ExpiredAt, t.Amount }).Take(50).ToListAsync(ct);
         foreach (var payment in pending)
         {
             db.ChangeTracker.Clear();
             try
             {
                 var result = await provider.GetPaymentStatusAsync(payment.ProviderOrderCode!, ct);
-                await ApplyAsync(payment.Id, result, ct);
+                var applied = await ApplyAsync(payment.Id, result, ct);
+                // Expired links must be closed at the provider before refunding partial funds.
+                if (payment.ExpiredAt <= now && applied.Status == PaymentStatus.Pending &&
+                    applied.PaidAmount == result.AmountPaidVnd &&
+                    result.Status == PaymentStatus.Pending && result.AmountPaidVnd > 0 &&
+                    result.AmountPaidVnd < payment.Amount)
+                {
+                    var closed = await provider.CancelPaymentAsync(payment.ProviderOrderCode!, ct);
+                    await ApplyAsync(payment.Id, closed, ct);
+                }
             }
             catch (PaymentProviderException ex) { await RecordProviderProblemAsync(payment.Id, ex, creating: false); }
             catch (TransactionException ex) when (ex.Code != "PAYMENT_CONFLICT")
@@ -255,17 +275,46 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
                 "PAYMENT_DATA_MISMATCH", "Provider order, amount, currency or payment-link ID does not match this transaction.", 409);
             Require(transaction.PackageId == verification.PackageId && transaction.UserId == verification.RequestByUserId,
                 "PAYMENT_ASSOCIATION_MISMATCH", "Payment does not belong to this verification's requester and package.", 409);
-            if (transaction.Status == PaymentStatus.Success)
-                return TransactionMapping.ToResponse(transaction, verification.Id);
             // A stale poll made before cancellation must not reopen a confirmed closed checkout.
-            if (transaction.Status == PaymentStatus.Failed && transaction.FailureReason == "PROVIDER_PAYMENT_CLOSED" &&
-                result.Status == PaymentStatus.Pending)
+            var previouslyClosed = transaction.Status == PaymentStatus.Failed &&
+                (transaction.FailureReason is "PROVIDER_PAYMENT_CLOSED" or VerificationPaymentAdjustments.ClosedWithFunds);
+            if (previouslyClosed && (result.Status == PaymentStatus.Pending || !result.AmountPaidVnd.HasValue ||
+                (result.Status == PaymentStatus.Success && result.AmountPaidVnd < transaction.Amount)))
                 return TransactionMapping.ToResponse(transaction, verification.Id);
-            Require(result.Status != PaymentStatus.Success || !result.AmountPaidVnd.HasValue ||
-                result.AmountPaidVnd >= transaction.Amount, "PAYMENT_DATA_MISMATCH",
-                "PayOS has not confirmed the full payment amount.", 409);
+            Require(!result.AmountPaidVnd.HasValue || (result.AmountPaidVnd >= 0 &&
+                result.AmountPaidVnd <= 999999999999999999m && decimal.Truncate(result.AmountPaidVnd.Value) == result.AmountPaidVnd),
+                "PAYMENT_DATA_MISMATCH", "Invalid confirmed payment amount.", 409);
             var now = DateTimeOffset.UtcNow;
+            var received = result.AmountPaidVnd;
+            if (received.HasValue && received < VerificationPaymentAdjustments.Received(transaction))
+                return TransactionMapping.ToResponse(transaction, verification.Id);
+            if (transaction.Status == PaymentStatus.Success)
+            {
+                if (!received.HasValue || received < VerificationPaymentAdjustments.Received(transaction) ||
+                    (received == VerificationPaymentAdjustments.Received(transaction) &&
+                     (transaction.PaidAmount.HasValue || !result.AmountPaidVnd.HasValue)))
+                    return TransactionMapping.ToResponse(transaction, verification.Id);
+                transaction.PaidAmount = received;
+                var duplicate = transaction.FailureReason == TransactionMapping.DuplicatePaymentReview;
+                var timedOut = verification.Status == ProjectVerificationStatus.Cancelled &&
+                    verification.CancellationReason is VerificationDeadlineTasks.AssignmentTimeout or
+                        VerificationDeadlineTasks.ReplacementTimeout or VerificationDeadlineTasks.AssessorCancellation;
+                await VerificationPaymentAdjustments.ReserveAsync(db, transaction,
+                    duplicate ? VerificationPaymentAdjustments.DuplicateRefund :
+                        timedOut ? verification.CancellationReason! : VerificationPaymentAdjustments.ExcessRefund,
+                    duplicate || timedOut ? received.Value : received.Value - transaction.Amount, now, ct);
+                transaction.UpdatedAt = now; verification.UpdatedAt = now;
+                return TransactionMapping.ToResponse(transaction, verification.Id);
+            }
+            if (received.HasValue) transaction.PaidAmount = received;
             transaction.ProviderPaymentLinkId = result.PaymentLinkId;
+            if (result.Status == PaymentStatus.Success && (!received.HasValue || received < transaction.Amount))
+            {
+                // Inconsistent provider status must never confirm an underpaid booking.
+                transaction.FailureReason = "PAYMENT_DATA_MISMATCH";
+                transaction.UpdatedAt = now; verification.UpdatedAt = now;
+                return TransactionMapping.ToResponse(transaction, verification.Id);
+            }
             if (!string.IsNullOrWhiteSpace(result.QrCode))
             {
                 Require(result.QrCode.Length <= 4096,
@@ -274,9 +323,10 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
             }
             if (result.Status == PaymentStatus.Success)
             {
-                var alreadyPaid = await db.Transactions.AnyAsync(t => t.Id != transaction.Id &&
+                var alreadyPaid = transaction.FailureReason == VerificationPaymentAdjustments.ClosedWithFunds ||
+                    await db.Transactions.AnyAsync(t => t.Id != transaction.Id &&
                     t.VerificationId == verification.Id &&
-                    t.Status == PaymentStatus.Success, ct);
+                    t.Status == PaymentStatus.Success && t.FailureReason != TransactionMapping.DuplicatePaymentReview, ct);
                 // Preserve every real charge, but only the first successful charge is accepted.
                 transaction.Status = PaymentStatus.Success;
                 transaction.PaidAt = result.PaidAt?.ToUniversalTime() ?? now;
@@ -312,16 +362,23 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
                 }
                 if (alreadyPaid) logger.LogError("Duplicate verification charge requires review: {TransactionId} / {VerificationId}",
                     transaction.Id, verification.Id);
+                await VerificationPaymentAdjustments.ReserveAsync(db, transaction,
+                    alreadyPaid ? VerificationPaymentAdjustments.DuplicateRefund : VerificationPaymentAdjustments.ExcessRefund,
+                    alreadyPaid ? VerificationPaymentAdjustments.Received(transaction) :
+                        VerificationPaymentAdjustments.Received(transaction) - transaction.Amount, now, ct);
             }
             else if (result.Status == PaymentStatus.Failed)
             {
-                // A partially paid cancelled link requires operational review, not another checkout.
-                transaction.Status = result.AmountPaidVnd == 0 ? PaymentStatus.Failed : PaymentStatus.Pending;
-                transaction.FailureReason = result.AmountPaidVnd > 0 ? "PARTIAL_PAYMENT_REVIEW_REQUIRED" :
+                // Provider-confirmed closure permits a fresh checkout; any received money is reserved for refund.
+                transaction.Status = result.AmountPaidVnd.HasValue ? PaymentStatus.Failed : PaymentStatus.Pending;
+                transaction.FailureReason = result.AmountPaidVnd > 0 ? VerificationPaymentAdjustments.ClosedWithFunds :
                     result.AmountPaidVnd == 0 ? "PROVIDER_PAYMENT_CLOSED" : "CLOSED_PAYMENT_RECONCILIATION_REQUIRED";
+                if (result.AmountPaidVnd > 0)
+                    await VerificationPaymentAdjustments.ReserveAsync(db, transaction, VerificationPaymentAdjustments.ClosedRefund,
+                        result.AmountPaidVnd.Value, now, ct);
             }
             else if (transaction.Status == PaymentStatus.Pending)
-                transaction.FailureReason = result.AmountPaidVnd > 0 ? "PARTIAL_PAYMENT_PENDING" : null;
+                transaction.FailureReason = transaction.PaidAmount > 0 ? "PARTIAL_PAYMENT_PENDING" : null;
             transaction.UpdatedAt = now;
             // Touching the parent serializes simultaneous success events for different attempts.
             verification.UpdatedAt = now;
@@ -335,7 +392,8 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
         return await AtomicAsync(async () =>
         {
             var transaction = await LoadForUpdateAsync(transactionId, persistence.Token);
-            if (transaction.Status != PaymentStatus.Success)
+            if (transaction.Status == PaymentStatus.Pending ||
+                (transaction.Status == PaymentStatus.Failed && transaction.PaidAmount == null))
             {
                 if (creating && problem.DefinitivelyRejected) transaction.Status = PaymentStatus.Failed;
                 transaction.FailureReason = problem.Code;

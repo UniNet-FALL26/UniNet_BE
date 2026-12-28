@@ -184,7 +184,7 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
             .Where(payment => payment.VerificationId == verification.Id && payment.Status == PaymentStatus.Success &&
                 payment.PackageId == verification.PackageId && payment.UserId == verification.RequestByUserId &&
                 payment.VerificationReservationId == verification.ReservationId && payment.FailureReason == null &&
-                !payment.RefundTransactions.Any(refund => refund.Status == PaymentStatus.Pending || refund.Status == PaymentStatus.Success))
+                !payment.RefundTransactions.Any(refund => (refund.Status == PaymentStatus.Pending || refund.Status == PaymentStatus.Success) && !(refund.RequestSource == RefundRequestSource.System && refund.Reason == VerificationPaymentAdjustments.ExcessRefund)))
             .Take(2)
             .ToListAsync(ct);
         Require(payments.Count < 2, "VERIFICATION_COMMISSION_PAYMENT_AMBIGUOUS",

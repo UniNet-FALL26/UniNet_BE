@@ -303,7 +303,7 @@ public sealed partial class AssignmentService(UniNetDbContext db) : IAssignmentS
             v.UserId == verification.RequestByUserId &&
             v.FailureReason == null &&
             v.VerificationReservationId == verification.ReservationId &&
-            !v.RefundTransactions.Any(r => r.Status == PaymentStatus.Pending || r.Status == PaymentStatus.Success), ct),
+            !v.RefundTransactions.Any(r => (r.Status == PaymentStatus.Pending || r.Status == PaymentStatus.Success) && !(r.RequestSource == RefundRequestSource.System && r.Reason == VerificationPaymentAdjustments.ExcessRefund)), ct),
             "PAYMENT_REQUIRED", "A valid payment is required before assignment.", 409);
         return verification;
     }

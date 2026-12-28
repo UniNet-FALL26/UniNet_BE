@@ -79,7 +79,7 @@ public sealed class PayOSPaymentProvider(HttpClient http, IConfiguration configu
             return new(Number(data, "orderCode").ToString(CultureInfo.InvariantCulture),
                 Number(data, "amount"), RequiredString(data, "currency"),
                 RequiredString(data, "paymentLinkId"), status,
-                Reference: RequiredString(data, "reference"));
+                Reference: RequiredString(data, "reference"), IsTransferEvent: true);
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or
             FormatException or ArgumentException or OverflowException)

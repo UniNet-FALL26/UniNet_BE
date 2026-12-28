@@ -9,19 +9,19 @@ public sealed class VerificationPaymentRenewalService(
     public async Task<TransactionResponse> RenewAsync(Guid verificationId, Guid accountId, CancellationToken ct = default)
     {
         var detail = await verifications.GetDetailAsync(verificationId, accountId, ct);
-        var protectedPayment = detail.Payments.FirstOrDefault(p => p.Status == PaymentStatus.Success || p.RequiresManualReview);
+        var protectedPayment = detail.Payments.FirstOrDefault(p => p.Status == PaymentStatus.Success &&
+            p.FailureReason != TransactionMapping.DuplicatePaymentReview);
         if (protectedPayment != null)
             return await payments.GetAsync(verificationId, protectedPayment.TransactionId, accountId, ct);
 
         foreach (var pending in detail.Payments.Where(p => p.Status == PaymentStatus.Pending))
         {
             var transaction = await payments.GetAsync(verificationId, pending.TransactionId, accountId, ct);
-            if (transaction.RequiresReview ||
-                transaction.ExpiredAt == null || transaction.ExpiredAt > DateTimeOffset.UtcNow)
+            if (transaction.ExpiredAt == null || transaction.ExpiredAt > DateTimeOffset.UtcNow)
                 return transaction;
             var reconciled = await payments.ReconcileAsync(transaction.Id, accountId, ct);
             // Some providers still report a locally expired link as Pending.
-            // Explicitly close it only after confirming no money was received.
+            // Close it after confirming the amount; an expired partial payment is refunded.
             if (reconciled.Status == PaymentStatus.Pending && !reconciled.RequiresReview &&
                 payments is TransactionService transactionService)
                 reconciled = await transactionService.CloseForRescheduleAsync(verificationId, pending.TransactionId, accountId, ct);

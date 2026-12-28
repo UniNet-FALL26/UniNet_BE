@@ -33,7 +33,7 @@ public sealed class VerificationDeadlineTasks(UniNetDbContext db, ILogger<Verifi
             (v.Status == ProjectVerificationStatus.Cancelled &&
                 (v.CancellationReason == AssignmentTimeout || v.CancellationReason == ReplacementTimeout || v.CancellationReason == AssessorCancellation) &&
                 v.Transactions.Any(p => p.Status == PaymentStatus.Success &&
-                    !p.RefundTransactions.Any())))
+                    !p.RefundTransactions.Any(r => !(r.RequestSource == RefundRequestSource.System && r.Reason == VerificationPaymentAdjustments.ExcessRefund)))))
             .OrderBy(v => v.UpdatedAt).Select(v => v.Id).Take(100).ToListAsync(ct);
         foreach (var id in ids) await RefundTimeoutAsync(id, now, ct);
     }
@@ -94,7 +94,7 @@ public sealed class VerificationDeadlineTasks(UniNetDbContext db, ILogger<Verifi
             // Failed automatic refunds also retain their reservation until an operator resolves them.
             // Never silently generate a new provider request after a definitive failure.
             var reserved = RefundReservations.Reserved(payment.RefundTransactions);
-            var balance = payment.Amount - reserved;
+            var balance = VerificationPaymentAdjustments.Received(payment) - reserved;
             if (balance <= 0) continue;
             db.RefundTransactions.Add(new() { Id = Guid.NewGuid(), TransactionId = payment.Id, Amount = balance,
                 Status = PaymentStatus.Pending, Approval = reason == AssessorCancellation ? RefundApproval.Pending : RefundApproval.NotRequired, PaymentProvider = payment.PaymentMethod ?? "Manual", Reason = reason!,
@@ -164,7 +164,7 @@ public sealed class VerificationDeadlineTasks(UniNetDbContext db, ILogger<Verifi
                 t.Status == PaymentStatus.Success && t.PackageId == v.PackageId &&
                 t.UserId == v.RequestByUserId && t.FailureReason == null &&
                 t.VerificationReservationId == v.ReservationId && v.BookingStatus == VerificationBookingStatus.Confirmed &&
-                !t.RefundTransactions.Any(r => r.Status == PaymentStatus.Pending || r.Status == PaymentStatus.Success), ct);
+                !t.RefundTransactions.Any(r => (r.Status == PaymentStatus.Pending || r.Status == PaymentStatus.Success) && !(r.RequestSource == RefundRequestSource.System && r.Reason == VerificationPaymentAdjustments.ExcessRefund)), ct);
             if (eligible && admin != null && replacement != null)
             {
                 var assignments = new AssignmentService(db);

@@ -19,7 +19,11 @@ public record TransactionResponse(
     DateTimeOffset UpdatedAt,
     bool ReconciliationRequired,
     bool RequiresReview,
-    string? DiagnosticCode, string? QrCode = null);
+    string? DiagnosticCode, string? QrCode = null, decimal? PaidAmount = null)
+{
+    public decimal? RemainingAmount => PaidAmount.HasValue ? Math.Max(0, AmountVnd - PaidAmount.Value) : null;
+    public decimal? ExcessAmount => PaidAmount.HasValue ? Math.Max(0, PaidAmount.Value - AmountVnd) : null;
+}
 
 public record TransactionsResponse(int Page, int PageSize, int TotalItems, int TotalPages,
     List<TransactionResponse> Transactions);
@@ -33,6 +37,6 @@ public record CreateProviderPaymentRequest(string OrderCode, long AmountVnd, str
 public record ProviderPaymentResult(string OrderCode, decimal AmountVnd, string Currency,
     string PaymentLinkId, PaymentStatus Status, string? CheckoutUrl = null,
     decimal? AmountPaidVnd = null, string? Reference = null, DateTimeOffset? PaidAt = null, string? QrCode = null,
-    IReadOnlyList<ProviderPaymentSource>? Sources = null);
+    IReadOnlyList<ProviderPaymentSource>? Sources = null, bool IsTransferEvent = false);
 public sealed record ProviderPaymentSource(string? Reference, decimal Amount, string? BankId, string? BankName,
     string? AccountNumber, string? AccountName);
