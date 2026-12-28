@@ -134,6 +134,36 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
         return await ReconcilePaymentAsync(transaction, transaction.VerificationId.Value, ct);
     }
 
+    // Close an unpaid checkout before moving its reservation. Expiry alone does not prove zero paid.
+    internal async Task<TransactionResponse> CloseForRescheduleAsync(Guid verificationId, Guid transactionId,
+        Guid accountId, CancellationToken ct)
+    {
+        await GetOwnedVerificationAsync(verificationId, accountId, ct);
+        var transaction = await db.Transactions.AsNoTracking().SingleOrDefaultAsync(t =>
+            t.Id == transactionId && t.VerificationId == verificationId, ct) ?? throw NotFound();
+        if (transaction.Status != PaymentStatus.Pending || TransactionMapping.ToResponse(transaction, verificationId).RequiresReview)
+            return TransactionMapping.ToResponse(transaction, verificationId);
+        Require(transaction.PaymentMethod == provider.Name && !string.IsNullOrWhiteSpace(transaction.ProviderOrderCode),
+            "UNSUPPORTED_PAYMENT_PROVIDER", "This payment provider cannot close the checkout.", 409);
+        try
+        {
+            var result = await provider.GetPaymentStatusAsync(transaction.ProviderOrderCode!, ct);
+            using var persistence = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            var response = await ApplyAsync(transaction.Id, result, persistence.Token);
+            if (response.Status != PaymentStatus.Pending || response.RequiresReview || result.AmountPaidVnd != 0 ||
+                result.Status != PaymentStatus.Pending)
+                return response;
+            result = await provider.CancelPaymentAsync(transaction.ProviderOrderCode!, ct);
+            using var cancellationPersistence = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            return await ApplyAsync(transaction.Id, result, cancellationPersistence.Token);
+        }
+        catch (PaymentProviderException ex)
+        {
+            // Cancellation may have succeeded remotely; reconcile before moving the slot.
+            return await RecordProviderProblemAsync(transaction.Id, ex, creating: false);
+        }
+    }
+
     public async Task<TransactionResponse> ReconcileForAdminAsync(Guid verificationId, Guid transactionId,
         Guid accountId, CancellationToken ct = default)
     {
@@ -226,6 +256,10 @@ public sealed class TransactionService(UniNetDbContext db, IPaymentProvider prov
             Require(transaction.PackageId == verification.PackageId && transaction.UserId == verification.RequestByUserId,
                 "PAYMENT_ASSOCIATION_MISMATCH", "Payment does not belong to this verification's requester and package.", 409);
             if (transaction.Status == PaymentStatus.Success)
+                return TransactionMapping.ToResponse(transaction, verification.Id);
+            // A stale poll made before cancellation must not reopen a confirmed closed checkout.
+            if (transaction.Status == PaymentStatus.Failed && transaction.FailureReason == "PROVIDER_PAYMENT_CLOSED" &&
+                result.Status == PaymentStatus.Pending)
                 return TransactionMapping.ToResponse(transaction, verification.Id);
             Require(result.Status != PaymentStatus.Success || !result.AmountPaidVnd.HasValue ||
                 result.AmountPaidVnd >= transaction.Amount, "PAYMENT_DATA_MISMATCH",

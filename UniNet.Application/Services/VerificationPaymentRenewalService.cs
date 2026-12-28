@@ -16,10 +16,15 @@ public sealed class VerificationPaymentRenewalService(
         foreach (var pending in detail.Payments.Where(p => p.Status == PaymentStatus.Pending))
         {
             var transaction = await payments.GetAsync(verificationId, pending.TransactionId, accountId, ct);
-            if (transaction.RequiresReview || transaction.ReconciliationRequired ||
+            if (transaction.RequiresReview ||
                 transaction.ExpiredAt == null || transaction.ExpiredAt > DateTimeOffset.UtcNow)
                 return transaction;
             var reconciled = await payments.ReconcileAsync(transaction.Id, accountId, ct);
+            // Some providers still report a locally expired link as Pending.
+            // Explicitly close it only after confirming no money was received.
+            if (reconciled.Status == PaymentStatus.Pending && !reconciled.RequiresReview &&
+                payments is TransactionService transactionService)
+                reconciled = await transactionService.CloseForRescheduleAsync(verificationId, pending.TransactionId, accountId, ct);
             if (reconciled.Status != PaymentStatus.Failed || reconciled.RequiresReview || reconciled.ReconciliationRequired)
                 return reconciled;
         }

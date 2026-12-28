@@ -70,6 +70,64 @@ public sealed partial class TransactionTests
     }
 
     [Fact]
+    public async Task RenewalClosesExpiredLinkStillPendingAtProvider()
+    {
+        await using var f = await Fixture.CreateAsync();
+        await PrepareRenewalAsync(f);
+        var first = await f.CheckoutAsync();
+        await ExpireCheckoutAsync(f);
+        f.Provider.StatusResult = FakeProvider.Result(first.ProviderOrderCode!, 37000) with
+            { PaymentLinkId = first.ProviderPaymentLinkId!, AmountPaidVnd = 0 };
+        f.Provider.CancelResult = f.Provider.StatusResult with { Status = PaymentStatus.Failed };
+        var renewal = new VerificationPaymentRenewalService(f.Service, new ProjectVerificationService(f.Db, f.Configuration, f.Service));
+        var next = await renewal.RenewAsync(f.Verification.Id, f.Owner.Id);
+        Assert.NotEqual(first.Id, next.Id);
+        Assert.Equal(1, f.Provider.CancelCalls);
+        Assert.Equal(PaymentStatus.Failed, (await f.Db.Transactions.FindAsync(first.Id))!.Status);
+    }
+
+    [Fact]
+    public async Task UnpaidPendingCheckoutCanBeClosedAndRescheduled()
+    {
+        await using var f = await Fixture.CreateAsync();
+        await PrepareRenewalAsync(f);
+        var first = await f.CheckoutAsync();
+        var oldReservation = f.Verification.ReservationId;
+        var start = f.Verification.ScheduledStartAt!.Value.AddHours(1);
+        f.Provider.StatusResult = FakeProvider.Result(first.ProviderOrderCode!, 37000) with
+            { PaymentLinkId = first.ProviderPaymentLinkId!, AmountPaidVnd = 0 };
+        f.Provider.CancelResult = f.Provider.StatusResult with { Status = PaymentStatus.Failed };
+        var service = new ProjectVerificationService(f.Db, f.Configuration, f.Service);
+        var updated = await service.ScheduleMeetingAsync(f.Verification.Id, f.Owner.Id, new(start, start.AddHours(1)));
+        Assert.Equal(start, updated.Verification.ScheduledStartAt);
+        Assert.NotEqual(oldReservation, updated.Verification.ReservationId);
+        Assert.Equal(PaymentStatus.Failed, (await f.Db.Transactions.FindAsync(first.Id))!.Status);
+        Assert.Equal(1, f.Provider.CancelCalls);
+        var next = await f.CheckoutAsync();
+        Assert.NotEqual(first.Id, next.Id);
+    }
+
+    [Theory]
+    [InlineData(PaymentStatus.Pending, 100)]
+    [InlineData(PaymentStatus.Pending, null)]
+    [InlineData(PaymentStatus.Success, 37000)]
+    public async Task RescheduleRejectsPaidPartialOrUnknownCheckout(PaymentStatus status, int? amount)
+    {
+        await using var f = await Fixture.CreateAsync();
+        await PrepareRenewalAsync(f);
+        var first = await f.CheckoutAsync();
+        var oldReservation = f.Verification.ReservationId;
+        var start = f.Verification.ScheduledStartAt!.Value.AddHours(1);
+        f.Provider.StatusResult = FakeProvider.Result(first.ProviderOrderCode!, 37000, status) with
+            { PaymentLinkId = first.ProviderPaymentLinkId!, AmountPaidVnd = amount };
+        var service = new ProjectVerificationService(f.Db, f.Configuration, f.Service);
+        await Assert.ThrowsAsync<ProjectVerificationException>(() =>
+            service.ScheduleMeetingAsync(f.Verification.Id, f.Owner.Id, new(start, start.AddHours(1))));
+        Assert.Equal(oldReservation, (await f.Db.ProjectVerifications.AsNoTracking().SingleAsync()).ReservationId);
+        Assert.Equal(0, f.Provider.CancelCalls);
+    }
+
+    [Fact]
     public async Task RenewalCannotReserveUnavailableSlotOrBypassOwner()
     {
         await using var f = await Fixture.CreateAsync();

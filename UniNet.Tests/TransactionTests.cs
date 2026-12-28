@@ -379,6 +379,8 @@ public sealed partial class TransactionTests
         public int CreateCalls { get; private set; }
         public Func<CreateProviderPaymentRequest, Task<ProviderPaymentResult>>? OnCreate { get; set; }
         public ProviderPaymentResult? StatusResult { get; set; }
+        public ProviderPaymentResult? CancelResult { get; set; }
+        public int CancelCalls { get; private set; }
         public ProviderPaymentResult? WebhookResult { get; set; }
         public void EnsureConfigured() { }
         public Task<ProviderPaymentResult> CreatePaymentAsync(CreateProviderPaymentRequest request, CancellationToken ct)
@@ -388,6 +390,11 @@ public sealed partial class TransactionTests
         }
         public Task<ProviderPaymentResult> GetPaymentStatusAsync(string orderCode, CancellationToken ct)
             => Task.FromResult(StatusResult ?? Result(orderCode, 37000));
+        public Task<ProviderPaymentResult> CancelPaymentAsync(string orderCode, CancellationToken ct)
+        {
+            CancelCalls++;
+            return Task.FromResult(CancelResult ?? throw new PaymentProviderException("PROVIDER_STATUS_UNKNOWN", "Cancellation not confirmed."));
+        }
         public ProviderPaymentResult VerifyWebhook(JsonElement payload) => WebhookResult!;
         public static ProviderPaymentResult Result(string orderCode, decimal amount, PaymentStatus status = PaymentStatus.Pending)
             => new(orderCode, amount, "VND", "test-link", status, "https://pay.payos.vn/web/test",

@@ -8,5 +8,7 @@ public interface IPaymentProvider
     void EnsureConfigured();
     Task<ProviderPaymentResult> CreatePaymentAsync(CreateProviderPaymentRequest request, CancellationToken ct);
     Task<ProviderPaymentResult> GetPaymentStatusAsync(string orderCode, CancellationToken ct);
+    Task<ProviderPaymentResult> CancelPaymentAsync(string orderCode, CancellationToken ct) =>
+        throw new PaymentProviderException("PAYMENT_CANCELLATION_UNSUPPORTED", "This provider cannot close a payment link.");
     ProviderPaymentResult VerifyWebhook(JsonElement payload);
 }
