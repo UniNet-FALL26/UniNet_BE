@@ -43,7 +43,9 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
             ProjectVersion = version.VersionNumber, ProjectVersionId = version.Id,
             AssessmentRubricJson = ProjectAssessmentPolicy.CurrentSnapshot(),
             ProjectSnapshotJson = version.SnapshotJson,
-            ProjectSnapshotCapturedAt = version.CreatedAt,
+            // The version may have existed through several edits. Pin its
+            // content for this specific request at submission time.
+            ProjectSnapshotCapturedAt = now,
             RequestByUserId = leader.Id, RequestByUser = leader, PackageId = package.Id, Package = package,
             Status = ProjectVerificationStatus.Pending, SubmittedAt = now, CreatedAt = now, UpdatedAt = now
         };

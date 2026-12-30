@@ -97,17 +97,43 @@ internal static class VerificationProjectVersions
         await PrepareEditAsync(db, project.Id, ct, allowHiddenOwnerEdit ? actorId : null);
         var before = await Projects(db).AsNoTracking().SingleAsync(p => p.Id == project.Id, ct);
         if (before.Status != ProjectStatus.Completed) return;
-        var old = await db.ProjectVersions.SingleOrDefaultAsync(v => v.ProjectId == project.Id && v.VersionNumber == before.Version, ct);
-        if (old == null)
+        // A version is an assessment cycle, not an individual save. Only an
+        // official terminal decision on the CURRENT number seals that cycle.
+        // A cancelled request does not seal it, and a pending request is
+        // already protected by PrepareEditAsync above.
+        var finalized = await db.ProjectVerifications.AnyAsync(v => v.ProjectId == project.Id &&
+            (v.ProjectVersion ?? 1) == before.Version &&
+            (v.Status == ProjectVerificationStatus.Verified || v.Status == ProjectVerificationStatus.Failed), ct);
+        var current = await db.ProjectVersions.SingleOrDefaultAsync(v => v.ProjectId == project.Id && v.VersionNumber == before.Version, ct);
+        if (finalized)
         {
-            db.ProjectVersions.Add(new ProjectVersion
+            // Preserve the sealed release (and its ID) for assessments and CVs.
+            // Legacy projects may not yet have materialized the pre-edit version.
+            if (current == null)
             {
-                ProjectId = before.Id, VersionNumber = before.Version, CreatedByUserId = before.CreatorId,
-                CreatedAt = DateTimeOffset.UtcNow, SnapshotJson = await CaptureAsync(db, before, ct)
-            });
+                db.ProjectVersions.Add(new ProjectVersion
+                {
+                    ProjectId = before.Id, VersionNumber = before.Version, CreatedByUserId = before.CreatorId,
+                    CreatedAt = DateTimeOffset.UtcNow, SnapshotJson = await CaptureAsync(db, before, ct)
+                });
+            }
+            project.Version = checked(before.Version + 1);
+            await db.SaveChangesAsync(ct);
+            await EnsureCurrentAsync(db, project.Id, actorId ?? project.CreatorId, ct);
+            return;
         }
-        project.Version = checked(before.Version + 1);
+
+        // Until an assessment is finalized, all actual content changes belong
+        // to the same version. Refresh only its canonical snapshot, not any
+        // verification request's independently captured historical snapshot.
         await db.SaveChangesAsync(ct);
-        await EnsureCurrentAsync(db, project.Id, actorId ?? project.CreatorId, ct);
+        if (current == null)
+        {
+            await EnsureCurrentAsync(db, project.Id, actorId ?? project.CreatorId, ct);
+            return;
+        }
+        var saved = await Projects(db).AsNoTracking().SingleAsync(p => p.Id == project.Id, ct);
+        current.SnapshotJson = await CaptureAsync(db, saved, ct);
+        await db.SaveChangesAsync(ct);
     }
 }
