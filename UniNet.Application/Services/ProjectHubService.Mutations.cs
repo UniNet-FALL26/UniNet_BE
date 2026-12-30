@@ -38,8 +38,11 @@ public sealed partial class ProjectHubService
     {
         var actor = await Actor(accountId, ct);
         var p = await Transaction(async () => {
-        var p = await Locked(id, ct); Own(p, actor);
-        await VerificationProjectVersions.PrepareEditAsync(db, id, ct);
+        var p = await Locked(id, ct, actor.Id); Own(p, actor);
+        await VerificationProjectVersions.PrepareEditAsync(db, id, ct, actor.Id);
+        if (p.Status == ProjectStatus.Hidden)
+            Require(!request.Status.HasValue || request.Status == (short)ProjectStatus.Hidden,
+                "PROJECT_HIDDEN", "Editing a hidden project cannot change its status.", 409);
         if (request.SpecializationId.HasValue && request.SpecializationId != p.SpecializationId)
         {
             p.Specialization = await SpecializationService.ValidateProjectAsync(db, request.SpecializationId, ct, required: true);
@@ -49,9 +52,10 @@ public sealed partial class ProjectHubService
         if (request.Description != null) p.Description = Text(request.Description, 500, true)!;
         if (request.LogoUrl != null) p.LogoUrl = Url(request.LogoUrl);
         if (request.Technologies != null) p.Technologies = JsonSerializer.Serialize(Strings(request.Technologies), Json);
-        p.Visibility = ProjectVisibility.Public;
+        // Content corrections must not change the visibility of a moderated project.
+        if (p.Status != ProjectStatus.Hidden) p.Visibility = ProjectVisibility.Public;
         var now = DateTimeOffset.UtcNow;
-        if (request.Status.HasValue)
+        if (request.Status.HasValue && p.Status != ProjectStatus.Hidden)
         {
             Require(request.Status is >= 0 and <= 2, "INVALID_PROJECT_STATUS", "Trạng thái dự án không hợp lệ.");
             Require(p.Status != ProjectStatus.Completed || request.Status == 2,
@@ -64,7 +68,7 @@ public sealed partial class ProjectHubService
         // Older clients may still send timeline or dates inside details. Ignore them.
         if (p.Details != null) ProjectTimeline.Apply(p.Details, p.CreatedAt, ProjectTimeline.CompletionAt(p));
         p.UpdatedAt = now;
-        await VerificationProjectVersions.AdvanceIfChangedAsync(db, p, ct, actor.Id);
+        await VerificationProjectVersions.AdvanceIfChangedAsync(db, p, ct, actor.Id, allowHiddenOwnerEdit: true);
         await db.SaveChangesAsync(ct);
         if (p.Status == ProjectStatus.Completed) await VerificationProjectVersions.EnsureCurrentAsync(db, p.Id, actor.Id, ct);
         return p;
@@ -78,12 +82,12 @@ public sealed partial class ProjectHubService
         Require(kind is "documents" or "media", "INVALID_PROJECT_INPUT", "Mục tài liệu không hợp lệ.");
         var normalized = Files([file], kind == "documents")[0];
         var project = await Transaction(async () => {
-            var p = await Locked(id, ct);
+            var p = await Locked(id, ct, actor.Id);
             Require(p.CreatorId == actor.Id || ActiveMember(p, actor.Id), "FORBIDDEN",
                 "Chỉ thành viên đang tham gia dự án được thêm tài liệu hoặc demo.", 403);
             Require(await db.UploadedFiles.AnyAsync(upload => upload.Url == normalized.Url && upload.OwnerAccountId == accountId, ct),
                 "PROJECT_UPLOAD_FORBIDDEN", "Vui lòng chọn tệp do chính bạn tải lên.", 403);
-            await VerificationProjectVersions.PrepareEditAsync(db, id, ct);
+            await VerificationProjectVersions.PrepareEditAsync(db, id, ct, actor.Id);
             var details = p.Details ??= new() { ProjectId = p.Id };
             var existing = Read<HubFile[]>(kind == "documents" ? details.Documents : details.Media) ?? [];
             if (existing.Any(item => item.Url == normalized.Url)) return p;
@@ -92,7 +96,7 @@ public sealed partial class ProjectHubService
             else details.Media = JsonSerializer.Serialize(files, Json);
             var now = DateTimeOffset.UtcNow; details.UpdatedAt = now; p.UpdatedAt = now;
             ProjectTimeline.Apply(details, p.CreatedAt, ProjectTimeline.CompletionAt(p));
-            await VerificationProjectVersions.AdvanceIfChangedAsync(db, p, ct, actor.Id);
+            await VerificationProjectVersions.AdvanceIfChangedAsync(db, p, ct, actor.Id, allowHiddenOwnerEdit: true);
             return p;
         }, ct);
         return await Response(project, actor.Id, ct);

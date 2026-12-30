@@ -46,9 +46,18 @@ public sealed class ProjectHubTests
             Assert.Equal(p.Id, Assert.Single((await legacy.ListUserProjectsAsync(actor.Id)).projects).Id);
             Assert.Equal(p.Id, Assert.Single((await legacy.GetProjectsByStatusAsync(actor.Id, ProjectStatus.Hidden)).Projects).Id);
             Assert.Equal(2, (await members.GetProjectMembersAsync(p.Id, default, actor.Id)).Members.Count);
-            var blocked = await Assert.ThrowsAsync<ProjectException>(() =>
-                f.Service.UpdateAsync(p.Id, actor.Id, new() { Title = "Not allowed" }, default));
-            Assert.Equal("PROJECT_HIDDEN", blocked.Code);
+            if (actor.Id == f.Owner.Id)
+            {
+                var edited = await f.Service.UpdateAsync(p.Id, actor.Id, new() { Title = "Edited while hidden" }, default);
+                Assert.Equal("Edited while hidden", edited.Title);
+                Assert.Equal((short)ProjectStatus.Hidden, edited.Status);
+            }
+            else
+            {
+                var blocked = await Assert.ThrowsAsync<ProjectException>(() =>
+                    f.Service.UpdateAsync(p.Id, actor.Id, new() { Title = "Not allowed" }, default));
+                Assert.Equal("FORBIDDEN", blocked.Code);
+            }
             Assert.Empty((await f.Service.DiscoverAsync(actor.Id, 1, 10, null, default)).Items);
         }
 
@@ -68,6 +77,75 @@ public sealed class ProjectHubTests
         await f.Db.SaveChangesAsync();
         Assert.Equal(404, (await Assert.ThrowsAsync<ProjectException>(() =>
             f.Service.GetAsync(p.Id, partner.Id, default))).Status);
+    }
+
+    [Fact]
+    public async Task HiddenProjectOwnerCanEditContentButCannotRestoreOrRecruit()
+    {
+        await using var f = await Fixture.Create();
+        var project = await f.Internal();
+        var entity = await f.Db.Projects.SingleAsync(p => p.Id == project.Id);
+        entity.Status = ProjectStatus.Hidden;
+        f.Db.ProjectMembers.Add(new() { ProjectId = project.Id, UserId = f.Other.Profile!.Id,
+            Role = "Developer", Status = ProjectMemberStatus.Active });
+        f.Db.UploadedFiles.Add(new() { OwnerAccountId = f.Owner.Id, Url = "https://files.test/hidden.pdf",
+            PublicId = "hidden", FileName = "hidden.pdf", Format = "pdf", ResourceType = "raw", SizeBytes = 1024 });
+        await f.Db.SaveChangesAsync();
+        f.Db.ChangeTracker.Clear();
+
+        var edited = await f.Service.UpdateAsync(project.Id, f.Owner.Id, new() { Status = (short)ProjectStatus.Hidden,
+            Description = "Corrected description", Details = project.Details with { Description = "Updated details" } }, default);
+        Assert.Equal("Corrected description", edited.Description);
+        Assert.Equal("Updated details", edited.Details.Description);
+        Assert.Equal((short)ProjectStatus.Hidden, edited.Status);
+        var file = new HubFile("https://files.test/hidden.pdf", "File", "document");
+        Assert.Equal(403, (await Assert.ThrowsAsync<ProjectException>(() =>
+            f.Service.AddResourceAsync(project.Id, f.Other.Id, "documents", file, default))).Status);
+        Assert.Single((await f.Service.AddResourceAsync(project.Id, f.Owner.Id, "documents", file, default)).Details.Documents);
+        var specialization = new SpecializationService(f.Db);
+        var chosen = (await specialization.ListAsync()).First();
+        Assert.Equal(403, (await Assert.ThrowsAsync<ProjectException>(() =>
+            specialization.SetProjectAsync(f.Other.Id, project.Id, new(chosen.Id), default))).Status);
+        await specialization.SetProjectAsync(f.Owner.Id, project.Id, new(chosen.Id), default);
+
+        foreach (var status in new[] { ProjectStatus.Active, ProjectStatus.Pending, ProjectStatus.Completed })
+            Assert.Equal("PROJECT_HIDDEN", (await Assert.ThrowsAsync<ProjectException>(() =>
+                f.Service.UpdateAsync(project.Id, f.Owner.Id, new() { Status = (short)status }, default))).Code);
+        Assert.Equal("PROJECT_HIDDEN", (await Assert.ThrowsAsync<ProjectException>(() =>
+            f.Service.CompleteAsync(project.Id, f.Owner.Id, default))).Code);
+        Assert.Equal("PROJECT_HIDDEN", (await Assert.ThrowsAsync<ProjectException>(() =>
+            f.Service.RecruitmentAsync(project.Id, f.Owner.Id, new() { Status = 1,
+                Positions = [new() { Id = "dev", Name = "Developer", Quantity = 1 }] }, default))).Code);
+        var legacy = new ProjectService(f.Db, new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        await legacy.UpdateProjectAsync(project.Id, f.Owner.Id, new(Title: "Legacy edit"), default);
+        f.Db.ChangeTracker.Clear();
+        var stored = await f.Db.Projects.SingleAsync(p => p.Id == project.Id);
+        Assert.Equal("Legacy edit", stored.Title);
+        Assert.Equal(ProjectStatus.Hidden, stored.Status);
+        Assert.Empty((await f.Service.DiscoverAsync(f.Other.Id, 1, 10, null, default)).Items);
+        Assert.Equal(403, (await Assert.ThrowsAsync<ProjectException>(() =>
+            f.Service.DeleteAsync(project.Id, f.Other.Id, default))).Status);
+        Assert.Equal("PROJECT_HAS_MEMBERS", (await Assert.ThrowsAsync<ProjectException>(() =>
+            f.Service.DeleteAsync(project.Id, f.Owner.Id, default))).Code);
+        var admin = await f.Db.Accounts.SingleAsync(a => a.Id == f.Third.Id);
+        admin.Role = AccountRole.Admin;
+        await f.Db.SaveChangesAsync();
+        Assert.Equal(403, (await Assert.ThrowsAsync<ProjectException>(() =>
+            specialization.SetProjectAsync(admin.Id, project.Id, new(chosen.Id), default))).Status);
+    }
+
+    [Fact]
+    public async Task HiddenProjectWithoutProtectedHistoryCanOnlyBeDeletedByCreator()
+    {
+        await using var f = await Fixture.Create();
+        var project = await f.Internal();
+        var entity = await f.Db.Projects.SingleAsync(p => p.Id == project.Id);
+        entity.Status = ProjectStatus.Hidden;
+        await f.Db.SaveChangesAsync();
+        Assert.Equal(403, (await Assert.ThrowsAsync<ProjectException>(() =>
+            f.Service.DeleteAsync(project.Id, f.Other.Id, default))).Status);
+        await f.Service.DeleteAsync(project.Id, f.Owner.Id, default);
+        Assert.False(await f.Db.Projects.AnyAsync(p => p.Id == project.Id));
     }
 
     [Theory]

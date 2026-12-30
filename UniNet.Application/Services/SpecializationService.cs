@@ -145,12 +145,14 @@ public sealed class SpecializationService(UniNetDbContext db)
                 ?? throw new ProjectException("PROJECT_NOT_FOUND", "Project not found.", 404);
             if (actor.Role != AccountRole.Admin && project.CreatorId != actor.ProfileId)
                 throw new ProjectException("FORBIDDEN", "Only the project creator or an authorized admin can update its specialization.", 403);
+            if (project.Status == ProjectStatus.Hidden && project.CreatorId != actor.ProfileId)
+                throw new ProjectException("FORBIDDEN", "Only the project creator can edit a hidden project.", 403);
 
             if (project.SpecializationId != request.SpecializationId)
-                await VerificationProjectVersions.PrepareEditAsync(db, projectId, ct);
+                await VerificationProjectVersions.PrepareEditAsync(db, projectId, ct, actor.ProfileId);
             var item = await ValidateProjectAsync(db, request.SpecializationId, ct, required: true);
             project.SpecializationId = item!.Id; project.Specialization = item; project.UpdatedAt = DateTimeOffset.UtcNow;
-            await VerificationProjectVersions.AdvanceIfChangedAsync(db, project, ct, actor.ProfileId);
+            await VerificationProjectVersions.AdvanceIfChangedAsync(db, project, ct, actor.ProfileId, allowHiddenOwnerEdit: true);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
             return SpecializationMapping.ToResponse(item)!;

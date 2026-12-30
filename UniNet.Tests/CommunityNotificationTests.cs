@@ -124,9 +124,11 @@ public sealed class CommunityNotificationTests
         if (violation)
         {
             var hub = new ProjectHubService(db);
-            var hidden = await Assert.ThrowsAsync<UniNet.Application.ProjectException>(() =>
-                hub.UpdateAsync(project.Id, owner.Id, new() { Title = "Changed" }, default));
-            Assert.Equal("PROJECT_HIDDEN", hidden.Code);
+            var edited = await hub.UpdateAsync(project.Id, owner.Id, new() { Title = "Changed" }, default);
+            Assert.Equal("Changed", edited.Title);
+            Assert.Equal((short)ProjectStatus.Hidden, edited.Status);
+            Assert.Equal("FORBIDDEN", (await Assert.ThrowsAsync<UniNet.Application.ProjectException>(() =>
+                hub.UpdateAsync(project.Id, reporter.Id, new() { Title = "Not allowed" }, default))).Code);
             var blockedCompletion = await Assert.ThrowsAsync<UniNet.Application.ProjectException>(() =>
                 hub.CompleteAsync(project.Id, owner.Id, default));
             Assert.Equal("PROJECT_HIDDEN", blockedCompletion.Code);
