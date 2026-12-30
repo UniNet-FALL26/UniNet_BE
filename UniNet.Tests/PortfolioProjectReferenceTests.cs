@@ -169,6 +169,18 @@ public sealed class PortfolioProjectReferenceTests
         var selectedV2 = await service.Save(account.Id, request with { Projects = [request.Projects[0] with { Version = 2 }] }, default);
         Assert.Equal("Updated source", Assert.Single(selectedV2.Portfolio.Projects).Title);
         Assert.Null(Assert.Single(selectedV2.Portfolio.Projects).Verification);
+        // An unassessed version retains its ID and follows subsequent edits.
+        // The previously evaluated release stays unchanged.
+        var pinnedV2 = Assert.Single(selectedV2.Portfolio.Projects);
+        var furtherEdit = await hub.UpdateAsync(project.Id, owner.Id,
+            new UniNet.Application.DTOs.Projects.UpdateHubProjectRequest { Title = "Updated source again" }, default);
+        Assert.Equal(2, furtherEdit.Version);
+        var refreshedV2 = Assert.Single((await service.Me(account.Id, default)).Portfolio.Projects);
+        Assert.Equal(pinnedV2.ProjectVersionId, refreshedV2.ProjectVersionId);
+        Assert.Equal(2, refreshedV2.Version);
+        Assert.Equal("Updated source again", refreshedV2.Title);
+        Assert.Null(refreshedV2.Verification);
+        Assert.Equal("Source title", (await hub.VersionDetailAsync(project.Id, 1, owner.Id, default)).Project.Title);
         project.Visibility = ProjectVisibility.Private;
         await db.SaveChangesAsync();
         foreach (var viewer in new[] { outsider, partner })

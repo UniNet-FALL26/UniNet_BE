@@ -98,19 +98,92 @@ public sealed partial class ProjectVerificationTests
         Assert.Equal((short)ProjectStatus.Completed, edited.Status);
         Assert.Equal(2, edited.Version);
         Assert.Null(edited.Verification);
-        Assert.Equal(3, (await hub.UpdateAsync(f.Project.Id, f.Owner.Id,
+        Assert.Equal(2, (await hub.UpdateAsync(f.Project.Id, f.Owner.Id,
             new UpdateHubProjectRequest { Description = "A revised project description" }, default)).Version);
         var history = await hub.VersionsAsync(f.Project.Id, f.Owner.Id, 1, 20, default);
-        Assert.Equal(new[] { 3, 2, 1 }, history.Items.Select(v => v.Version));
+        Assert.Equal(new[] { 2, 1 }, history.Items.Select(v => v.Version));
         Assert.Equal("NotVerified", history.Items[0].VerificationStatus);
         var changes = await hub.VersionChangesAsync(f.Project.Id, 2, f.Owner.Id, default);
         Assert.Contains(changes.Changes, c => c.Field == "title" && c.After!.GetValue<string>() == update.Title);
-        Assert.Equal(3, (await hub.VersionsAsync(f.Project.Id, f.Other.Id, 1, 20, default)).TotalVersions);
+        Assert.Equal(2, (await hub.VersionsAsync(f.Project.Id, f.Other.Id, 1, 20, default)).TotalVersions);
+        Assert.Contains(changes.Changes, c => c.Field == "description" && c.After!.GetValue<string>() == "A revised project description");
         f.Db.ChangeTracker.Clear();
         var assignment = await new AssignmentService(f.Db).GetDetailAsync(data.Assignment, data.Staff.AccountId);
         Assert.Equal(detail.Project.Title, assignment.Project.Title);
         Assert.Equal(detail.ProjectSnapshotCapturedAt, assignment.ProjectSnapshotCapturedAt);
         Assert.Equal(detail.Project.Title, (await f.Service.GetDetailAsync(data.Case, f.Owner.Id)).Project.Title);
+    }
+
+    [Theory]
+    [InlineData(ProjectVerificationStatus.Verified)]
+    [InlineData(ProjectVerificationStatus.Failed)]
+    public async Task FinalAssessmentSealsVersionAndAllSubsequentEditsUseOneNewVersion(ProjectVerificationStatus outcome)
+    {
+        await using var f = await Fixture.CreateAsync();
+        var data = await PrepareFinalReportAsync(f);
+        await new ReportService(f.Db).SubmitAsync(data.Staff.AccountId, FinalReport(data.Assignment, outcome));
+        var original = await f.Db.ProjectVersions.AsNoTracking().SingleAsync();
+        var originalCase = (await f.Db.ProjectVerifications.AsNoTracking().SingleAsync()).ProjectSnapshotJson;
+        var hub = new ProjectHubService(f.Db);
+        var first = await hub.UpdateAsync(f.Project.Id, f.Owner.Id, new() { Title = "Revised title" }, default);
+        Assert.Equal(2, first.Version);
+        var newId = (await hub.VersionDetailAsync(f.Project.Id, 2, f.Owner.Id, default)).ProjectVersionId;
+        var edited = await hub.UpdateAsync(f.Project.Id, f.Owner.Id, new()
+        {
+            Description = "Revised introduction", Technologies = ["Docker", "C#"],
+            Details = first.Details with { Description = "Revised implementation", Features = ["Search"] }
+        }, default);
+        Assert.Equal(2, edited.Version);
+        foreach (var (kind, type, name) in new[] { ("documents", "document", "spec.pdf"), ("media", "image", "demo.png"), ("media", "video", "demo.mp4") })
+        {
+            var url = "https://files.test/" + name;
+            f.Db.UploadedFiles.Add(new() { OwnerAccountId = f.Owner.Id, Url = url, PublicId = name,
+                FileName = name, Format = type, ResourceType = type == "document" ? "raw" : type, SizeBytes = 100 });
+            await f.Db.SaveChangesAsync();
+            var resource = new HubFile(url, name, type);
+            Assert.Equal(2, (await hub.AddResourceAsync(f.Project.Id, f.Owner.Id, kind, resource, default)).Version);
+            Assert.Equal(2, (await hub.AddResourceAsync(f.Project.Id, f.Owner.Id, kind, resource, default)).Version);
+        }
+        var latest = await hub.VersionDetailAsync(f.Project.Id, 2, f.Owner.Id, default);
+        Assert.Equal(newId, latest.ProjectVersionId);
+        Assert.Equal("Revised title", latest.Project.Title);
+        Assert.Equal("Revised introduction", latest.Project.Description);
+        Assert.Equal("Revised implementation", latest.Project.Details!.Description);
+        Assert.Single(latest.Project.Details.Documents);
+        Assert.Equal(2, latest.Project.Details.Media.Length);
+        Assert.Equal(2, await f.Db.ProjectVersions.CountAsync());
+        Assert.Equal(original.SnapshotJson, (await f.Db.ProjectVersions.AsNoTracking().SingleAsync(v => v.Id == original.Id)).SnapshotJson);
+        Assert.Equal(originalCase, (await f.Db.ProjectVerifications.AsNoTracking().SingleAsync(v => v.Id == data.Case)).ProjectSnapshotJson);
+        var next = await f.CreateVerificationAsync();
+        Assert.Equal(2, next.Verification.ProjectVersion);
+        Assert.Equal("Revised implementation", next.Project.Details!.Description);
+        Assert.Single(next.Project.Details.Documents);
+        Assert.Equal(2, next.Project.Details.Media.Length);
+        Assert.Equal("PROJECT_VERIFICATION_IN_PROGRESS", (await Assert.ThrowsAsync<ProjectException>(() =>
+            hub.UpdateAsync(f.Project.Id, f.Owner.Id, new() { Title = "Blocked edit" }, default))).Code);
+    }
+
+    [Fact]
+    public async Task UnassessedAndCancelledVersionsRemainEditableWithoutIncrementing()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var hub = new ProjectHubService(f.Db);
+        Assert.Equal(1, (await hub.UpdateAsync(f.Project.Id, f.Owner.Id, new() { Title = "First edit" }, default)).Version);
+        var id = (await hub.VersionDetailAsync(f.Project.Id, 1, f.Owner.Id, default)).ProjectVersionId;
+        Assert.Equal(1, (await hub.UpdateAsync(f.Project.Id, f.Owner.Id, new() { Description = "Second edit" }, default)).Version);
+        var first = await f.CreateVerificationAsync();
+        Assert.Equal(1, first.Verification.ProjectVersion);
+        Assert.Equal("Second edit", first.Project.Description);
+        await f.Service.CancelAsync(first.Verification.Id, f.Owner.Id, new("Change project details"));
+        Assert.Equal(1, (await hub.UpdateAsync(f.Project.Id, f.Owner.Id, new() { Title = "After cancellation" }, default)).Version);
+        var next = await f.CreateVerificationAsync();
+        Assert.Equal(1, next.Verification.ProjectVersion);
+        Assert.Equal("After cancellation", next.Project.Title);
+        var version = await hub.VersionDetailAsync(f.Project.Id, 1, f.Owner.Id, default);
+        Assert.Equal(id, version.ProjectVersionId);
+        Assert.Single(await f.Db.ProjectVersions.ToListAsync());
+        var previous = await f.Service.GetDetailAsync(first.Verification.Id, f.Owner.Id);
+        Assert.Equal("First edit", previous.Project.Title);
     }
 
     [Fact]
