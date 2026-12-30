@@ -309,10 +309,13 @@ public sealed class ProjectService(UniNetDbContext db,
         Require(userProfile != null, "PROFILE_NOT_FOUND", "User profile not found.", 404);
         Require(project.CreatorId == userProfile.Id, "UNAUTHORIZED", "Only the project creator can update it.", 403);
 
-        await VerificationProjectVersions.PrepareEditAsync(db, projectId, ct);
-        Require(project.Status is ProjectStatus.Pending or ProjectStatus.Completed ||
+        if (project.Status == ProjectStatus.Hidden)
+            Require(await db.Accounts.AnyAsync(a => a.Id == userId && a.Role == AccountRole.Student &&
+                a.Status == AccountStatus.Active, ct), "FORBIDDEN", "An active Student account is required.", 403);
+        await VerificationProjectVersions.PrepareEditAsync(db, projectId, ct, userProfile.Id);
+        Require(project.Status is ProjectStatus.Pending or ProjectStatus.Completed or ProjectStatus.Hidden ||
                 (project.Status == ProjectStatus.Active && project.RecruitmentStatus == RecruitmentStatus.Open),
-            "INVALID_PROJECT_STATE", "Only completed, pending, or actively recruiting projects can be updated.", 400);
+            "INVALID_PROJECT_STATE", "Only completed, pending, hidden, or actively recruiting projects can be updated.", 400);
 
         if (request.SpecializationId.HasValue && request.SpecializationId != project.SpecializationId)
         {
@@ -348,8 +351,8 @@ public sealed class ProjectService(UniNetDbContext db,
 
 
         project.UpdatedAt = DateTimeOffset.UtcNow;
-        await VerificationProjectVersions.AdvanceIfChangedAsync(db, project, ct, userProfile.Id);
-        if (project.Status != ProjectStatus.Completed) project.Status = ProjectStatus.Active;
+        await VerificationProjectVersions.AdvanceIfChangedAsync(db, project, ct, userProfile.Id, allowHiddenOwnerEdit: true);
+        if (project.Status is not (ProjectStatus.Completed or ProjectStatus.Hidden)) project.Status = ProjectStatus.Active;
         var memberAccountIds = await db.ProjectMembers.Where(m => m.ProjectId == projectId && m.Status == ProjectMemberStatus.Active)
             .Select(m => m.User.AccountId).ToArrayAsync(ct);
         await NotificationService.EnqueueAsync(db, memberAccountIds.Where(id => id != userId),

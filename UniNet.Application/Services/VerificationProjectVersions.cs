@@ -45,10 +45,14 @@ internal static class VerificationProjectVersions
         JsonSerializer.Deserialize<AssignmentProjectResponse>(version.SnapshotJson)
         ?? throw new ProjectException("PROJECT_VERSION_NOT_FOUND", "Snapshot is unavailable.", 404);
 
-    public static async Task PrepareEditAsync(UniNetDbContext db, Guid projectId, CancellationToken ct)
+    public static async Task PrepareEditAsync(UniNetDbContext db, Guid projectId, CancellationToken ct, Guid? hiddenOwnerEditorId = null)
     {
-        if (await db.Projects.AnyAsync(p => p.Id == projectId && p.Status == ProjectStatus.Hidden, ct))
-            throw new ProjectException("PROJECT_HIDDEN", "Hidden projects cannot be modified.", 409);
+        var hidden = await db.Projects.Where(p => p.Id == projectId && p.Status == ProjectStatus.Hidden)
+            .Select(p => (Guid?)p.CreatorId).SingleOrDefaultAsync(ct);
+        if (hidden.HasValue && !hiddenOwnerEditorId.HasValue)
+            throw new ProjectException("PROJECT_HIDDEN", "This operation is unavailable for hidden projects.", 409);
+        if (hidden.HasValue && hidden != hiddenOwnerEditorId)
+            throw new ProjectException("FORBIDDEN", "Only the project creator can edit a hidden project.", 403);
         if (await db.ProjectVerifications.AnyAsync(v => v.ProjectId == projectId &&
             v.Status == ProjectVerificationStatus.Pending, ct))
             throw new ProjectException("PROJECT_VERIFICATION_IN_PROGRESS",
@@ -75,7 +79,8 @@ internal static class VerificationProjectVersions
     }
 
     // Call within the same serializable transaction as the content change, before SaveChanges.
-    public static async Task AdvanceIfChangedAsync(UniNetDbContext db, Project project, CancellationToken ct, Guid? actorId = null)
+    public static async Task AdvanceIfChangedAsync(UniNetDbContext db, Project project, CancellationToken ct, Guid? actorId = null,
+        bool allowHiddenOwnerEdit = false)
     {
         db.ChangeTracker.DetectChanges();
         var relevantChange = IsChanged(db.Entry(project), nameof(Project.Title), nameof(Project.Description),
@@ -89,7 +94,7 @@ internal static class VerificationProjectVersions
             || db.ChangeTracker.Entries<ProjectMember>().Any(e => e.Entity.ProjectId == project.Id &&
                 IsChanged(e, nameof(ProjectMember.Role), nameof(ProjectMember.Status), nameof(ProjectMember.PositionId), nameof(ProjectMember.LeftAt)));
         if (!relevantChange) return;
-        await PrepareEditAsync(db, project.Id, ct);
+        await PrepareEditAsync(db, project.Id, ct, allowHiddenOwnerEdit ? actorId : null);
         var before = await Projects(db).AsNoTracking().SingleAsync(p => p.Id == project.Id, ct);
         if (before.Status != ProjectStatus.Completed) return;
         var old = await db.ProjectVersions.SingleOrDefaultAsync(v => v.ProjectId == project.Id && v.VersionNumber == before.Version, ct);
