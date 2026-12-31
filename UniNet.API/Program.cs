@@ -233,6 +233,8 @@ builder.Services.AddScoped<UniNet.Application.Interfaces.IPartnerService, UniNet
 builder.Services.AddScoped<UniNet.Application.Interfaces.IStudentOpportunityService, UniNet.Application.Services.StudentOpportunityService>();
 builder.Services.AddScoped<UniNet.Application.Interfaces.IProjectVerificationService, ProjectVerificationService>();
 builder.Services.AddScoped<UniNet.Application.Interfaces.IAssignmentService, AssignmentService>();
+builder.Services.AddHttpClient<IMeetingProviderClient, MeetingProviderClient>(client => client.Timeout = TimeSpan.FromSeconds(8))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<UniNet.Application.Interfaces.IMeetingService, MeetingService>();
 builder.Services.AddScoped<UniNet.Application.Interfaces.IReportService, ReportService>();
 builder.Services.AddScoped<IWorkspaceAccessService, WorkspaceAccessService>();

@@ -31,6 +31,60 @@ public sealed class FinanceWalletTests : IAsyncLifetime
     private async Task Credit(decimal amount = 1000) => await service.CreditAsync(accountant.Id, new(owner.Id, amount, "INCOME-001", "Project income"), default);
     private WithdrawalRequest Request(decimal amount = 600) => new(Guid.NewGuid(), amount, "Bank", "123456", "OWNER");
 
+    [Fact]
+    public async Task FinanceExportIncludesAllRowsAndRespectsPermissionsAndPeriod()
+    {
+        for (var i = 0; i < 35; i++)
+            await service.CreditAsync(accountant.Id, new(owner.Id, 100, $"REPORT-{i}", "=SUM(1,2)"), default);
+        var report = await service.ExportReportAsync(accountant.Id, null, null, null);
+        Assert.Equal(6, report.Count);
+        Assert.Equal(35, report.Single(s => s.Name == "Biến động ví").Rows.Count);
+        using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(UniNet.API.Services.FinanceWorkbook.Create(report)));
+        Assert.NotNull(archive.GetEntry("xl/workbook.xml"));
+        using var stream = archive.GetEntry("xl/worksheets/sheet6.xml")!.Open();
+        var xml = System.Xml.Linq.XDocument.Load(stream);
+        System.Xml.Linq.XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        Assert.Equal(36, xml.Descendants(ns + "row").Count());
+        Assert.Empty(xml.Descendants(ns + "f"));
+        Assert.Contains(xml.Descendants(ns + "t"), e => e.Value == "=SUM(1,2)");
+        var past = await service.ExportReportAsync(accountant.Id, new DateOnly(2000,1,1), new DateOnly(2000,1,2), null);
+        Assert.Empty(past.Single(s => s.Name == "Biến động ví").Rows);
+        var ads = await service.ExportReportAsync(accountant.Id, null, null, FinanceTransactionType.Advertisement);
+        Assert.Empty(ads.Single(s => s.Name == "Biến động ví").Rows);
+        Assert.Empty(ads.Single(s => s.Name == "Rút tiền").Rows);
+        await Assert.ThrowsAsync<ProjectVerificationException>(() => service.ExportReportAsync(moderator.Id,null,null,null));
+        await Assert.ThrowsAsync<AuthException>(() => service.ExportReportAsync(accountant.Id,new DateOnly(2026,1,2),new DateOnly(2026,1,1),null));
+    }
+
+    [Fact]
+    public async Task FinanceReportIncludesRefundCompletedInDifferentPeriodAndPartialActualPayment()
+    {
+        var package = new Package { Id = Guid.NewGuid(), Code = "EXPORT_TEST", Name = "Gói thử", Price = 1000 };
+        var paid = new DateTimeOffset(2026,12,1,0,30,0,TimeSpan.FromHours(7));
+        var payment = new Transaction { Id = Guid.NewGuid(), UserId = owner.Profile!.Id, Package = package, Amount = 1000,
+            PaidAmount = 600, PaidAt = paid, Status = UniNet.Domain.Enums.PaymentStatus.Pending, CreatedAt = paid.AddDays(-1), UpdatedAt = paid };
+        var refund = new RefundTransaction { Id = Guid.NewGuid(), Transaction = payment, Amount = 100,
+            Status = UniNet.Domain.Enums.PaymentStatus.Success, PaymentProvider = "PayOS", Reason = "Hoàn tiền thử",
+            CreatedAt = paid, CompletedAt = paid.AddDays(1), UpdatedAt = paid.AddDays(1) };
+        db.AddRange(payment, refund); await db.SaveChangesAsync();
+        var dec1 = await service.ExportReportAsync(accountant.Id, new DateOnly(2026,12,1), new DateOnly(2026,12,1), null);
+        var row = Assert.Single(dec1.Single(s => s.Name == "Giao dịch thanh toán").Rows);
+        Assert.Equal(600m, row[6]); Assert.Equal(400m, row[7]);
+        var dec2 = await service.ExportReportAsync(accountant.Id, new DateOnly(2026,12,2), new DateOnly(2026,12,2), null);
+        Assert.Empty(dec2.Single(s => s.Name == "Giao dịch thanh toán").Rows);
+        Assert.Single(dec2.Single(s => s.Name == "Hoàn tiền").Rows);
+        Assert.Equal(100m, dec2[0].Rows.Single(r => (string?)r[0] == "Tiền hoàn trả thành công theo kỳ")[1]);
+    }
+    [Fact]
+    public void ExcelPreservesLargeVndAsExactText()
+    {
+        var report = new FinanceReportSheet("Tổng quan", ["Tiền"], [new object?[] { 9007199254740993m }]);
+        using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(UniNet.API.Services.FinanceWorkbook.Create([report])));
+        using var stream = archive.GetEntry("xl/worksheets/sheet1.xml")!.Open();
+        var xml = System.Xml.Linq.XDocument.Load(stream);
+        System.Xml.Linq.XNamespace ns = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        Assert.Contains(xml.Descendants(ns + "t"), e => e.Value == "9007199254740993");
+    }
     [Theory]
     [InlineData(AccountRole.Student)]
     [InlineData(AccountRole.Partner)]

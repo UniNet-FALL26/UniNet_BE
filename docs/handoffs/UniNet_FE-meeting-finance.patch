@@ -1,0 +1,151 @@
+diff --git a/src/app/(assessor)/assessor-assessments/[id].tsx b/src/app/(assessor)/assessor-assessments/[id].tsx
+index 3de79de..1fb0c0b 100644
+--- a/src/app/(assessor)/assessor-assessments/[id].tsx
++++ b/src/app/(assessor)/assessor-assessments/[id].tsx
+@@ -3,7 +3,7 @@ import { DetailNavigation } from '@/components/navigation/DetailNavigation';
+ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+ import { AppState, Linking, Platform, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+-import { assessorService, reportErrorMessage, type AssignmentDetail, type AssessorMeeting, type ReportResponse } from '@/services/assessor.service';
++import { assessorService, reportErrorMessage, type AssignmentDetail, type AssessorMeeting, type MeetingProvider, type ReportResponse } from '@/services/assessor.service';
+ import { AssessorState, assessorDate, assessorDetailStyles as s } from '@/components/assessor/assessor-ui';
+ import { DetailHeader, AssessmentResults, ProjectInformation, AssignmentHistory, detailTabs, type DetailTab } from '@/components/assessor/AssignmentDetailContent';
+ import { AutoGrowingTextInput } from '@/components/ui/AutoGrowingTextInput';
+@@ -120,6 +120,14 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
+   const meetingStarted = now >= actualStart;
+   const roomReady = !!(meeting?.roomName || meeting?.joinUrl);
+   const canUseMeeting = assigned && active && !meetingLocked && !data?.report && !meetingEndAt && now >= scheduledStart;
++  const currentProvider = meeting?.provider ?? (roomReady ? 'Jitsi' : null);
++  const [switchTarget, setSwitchTarget] = useState<MeetingProvider | null>(null);
++  const changeProvider = (provider: MeetingProvider) => {
++    void mutate(async () => {
++      const next = await assessorService.switchMeetingProvider(id, provider, currentProvider);
++      if (mounted.current) { setRoom({ key, data: next }); setSwitchTarget(null); }
++    });
++  };
+   const canReport = assigned && active && !data?.report;
+   const canCancel = canReport && !meetingLocked && !!meeting && !meetingStartAt && !meetingEndAt && !!assignment?.scheduledStartAt;
+   const cancelAssignment = () => {
+@@ -245,6 +253,16 @@ function AssignmentDetails({ id, draftKey: key }: { id: string; draftKey: string
+       {tab === 'history' && <AssignmentHistory data={data} />}
+       {tab === 'schedule' && <View role="region" accessibilityLabel="Lịch và phòng thẩm định" style={s.detailMeetingCard}><SectionHeading title="Lịch và phòng thẩm định" caption="Trao đổi, xác minh và hoàn tất buổi thẩm định" /><Text style={s.muted}>{room?.key === key ? room.data.meetingEndAt ? 'Phòng họp đã kết thúc' : roomReady ? 'Phòng họp đã sẵn sàng' : 'Chưa có đường dẫn tham gia' : 'Tạo / lấy phòng để chuẩn bị buổi thẩm định.'}</Text>{assignment.scheduledStartAt && <Text style={s.body}>Bắt đầu: {assessorDate(assignment.scheduledStartAt)}</Text>}{assignment.scheduledEndAt && <Text style={s.muted}>Kết thúc dự kiến: {assessorDate(assignment.scheduledEndAt)}</Text>}<Text style={s.muted}>Lịch dự kiến không phải thời lượng tối thiểu. Thoát phòng họp không tự kết thúc buổi thẩm định; hãy bấm “Kết thúc buổi thẩm định” khi hoàn tất trao đổi. Bạn có thể lưu bản nháp trước buổi thẩm định và gửi báo cáo sau khi buổi thẩm định bắt đầu.</Text>{meetingStartAt && <Text style={s.muted}>Đã bắt đầu: {assessorDate(meetingStartAt)}</Text>}{meetingEndAt && <Text style={s.muted}>Đã kết thúc: {assessorDate(meetingEndAt)}</Text>}
+         {canUseMeeting && <View style={s.actions}><Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Tạo / lấy phòng họp" variant="outline" disabled={busy} onPress={() => void mutate(() => assessorService.createMeeting(id))} /><Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Tham gia phòng họp" disabled={busy || !roomReady} onPress={() => void join()} />{!meetingStartAt && <Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Bắt đầu buổi thẩm định" disabled={busy || !roomReady} onPress={() => void mutate(() => assessorService.meetingAction(id, 'start'))} />}{meetingStartAt && <Button style={{ ...s.button, ...(narrow ? s.mobileButton : {}) }} textStyle={s.buttonText} title="Kết thúc buổi thẩm định" variant="outline" disabled={busy || !meetingStartAt} onPress={() => void mutate(() => assessorService.meetingAction(id, 'end'))} />}</View>}
++        {canUseMeeting && <View style={{ gap: 8, marginTop: 12 }}>
++          <Text style={s.body}>Nền tảng: {currentProvider === 'GoogleMeet' ? 'Google Meet' : currentProvider === 'Jitsi' ? 'Jitsi Meet' : 'Chưa tạo phòng'}</Text>
++          {meeting?.availableProviders?.includes('GoogleMeet') && currentProvider !== 'GoogleMeet' && <Button title="Chuyển sang Google Meet" variant="outline" disabled={busy} onPress={() => setSwitchTarget('GoogleMeet')} />}
++          {meeting?.availableProviders?.includes('Jitsi') && currentProvider === 'GoogleMeet' && <Button title="Quay lại Jitsi Meet" variant="outline" disabled={busy} onPress={() => setSwitchTarget('Jitsi')} />}
++          {switchTarget && <View style={{ gap: 8 }}>
++            <Text style={s.muted}>Sau khi chuyển, tất cả thành viên cần tải lại và tham gia phòng mới. Thời gian thẩm định không thay đổi.</Text>
++            <Button title="Xác nhận chuyển phòng" disabled={busy} onPress={() => changeProvider(switchTarget)} />
++            <Button title="Không chuyển" variant="outline" disabled={busy} onPress={() => setSwitchTarget(null)} />
++          </View>}
++        </View>}
+         {canCancel && <View style={{ gap: 10, marginTop: 12 }}>
+           {!cancelOpen ? <Button title="Hủy lịch thẩm định" variant="outline" disabled={busy} onPress={() => { setCancelOpen(true); setCancelReason(''); }} /> : <>
+             <Text style={s.label}>Lý do hủy lịch (bắt buộc)</Text>
+diff --git a/src/components/projects/VerificationMeetingScreen.tsx b/src/components/projects/VerificationMeetingScreen.tsx
+index 95470b2..f4e8893 100644
+--- a/src/components/projects/VerificationMeetingScreen.tsx
++++ b/src/components/projects/VerificationMeetingScreen.tsx
+@@ -93,6 +93,8 @@ export function VerificationMeetingScreen() {
+                 Kiểm tra kết nối mạng, camera và micro trước khi tham gia. Phòng
+                 họp sẽ mở bên ngoài UniNet.
+               </Text>
++              <Text style={ds.body}>Nền tảng: {meeting?.provider === "GoogleMeet" ? "Google Meet" : meeting?.roomName ? "Jitsi Meet" : "Sẽ tự chọn khi tạo phòng"}</Text>
++              <Text style={ds.small}>Nếu thẩm định viên đổi phòng, hãy làm mới và tham gia lại.</Text>
+               <Button
+                 title={
+                   busy
+@@ -109,7 +111,7 @@ export function VerificationMeetingScreen() {
+               <Text style={ds.small}>
+                 Chuyên gia sẽ bắt đầu và kết thúc phiên thẩm định. Giờ kết thúc
+                 dự kiến không tự đóng phiên.
+-                {"\n"}Đóng tab Jitsi hoặc rời phòng không kết thúc phiên thẩm định.
++                {"\n"}Đóng tab phòng họp hoặc rời phòng không kết thúc phiên thẩm định.
+               </Text>
+             </DossierCard>
+             ) : <Text style={ds.notice}>Đang chờ chủ dự án hoặc thẩm định viên tạo phòng.</Text>
+diff --git a/src/hooks/useVerificationMeeting.ts b/src/hooks/useVerificationMeeting.ts
+index 395b064..d0d6e8a 100644
+--- a/src/hooks/useVerificationMeeting.ts
++++ b/src/hooks/useVerificationMeeting.ts
+@@ -73,6 +73,8 @@ export function useVerificationMeeting(id: string) {
+       const state = meetingState(detail);
+       const meeting = state.canRead && state.assignment ? await rooms.get(state.assignment.id, id, signal) : null;
+       if (signal.aborted) return null;
++      if (latestData?.meeting?.joinUrl && meeting?.joinUrl && latestData.meeting.joinUrl !== meeting.joinUrl)
++        setNotice('Thẩm định viên đã chuyển phòng họp. Vui lòng tham gia lại bằng đường dẫn mới.');
+       latestData = { detail, meeting };
+       setSnapshot({ key, detail, meeting }); setError(null); failures = 0;
+       updateClock();
+diff --git a/src/services/assessor.service.ts b/src/services/assessor.service.ts
+index f47039a..a6362ed 100644
+--- a/src/services/assessor.service.ts
++++ b/src/services/assessor.service.ts
+@@ -52,7 +52,8 @@ export interface AssignmentReport {
+ export interface ReportResponse extends AssignmentReport { projectVerificationId: string; submittedByUserId: string }
+ export interface AssignmentDetail { projectVersion?: number | null; projectSnapshotCapturedAt?: string | null; assignedToUser?: AssignmentUser | null; assignment: AssessorAssignment; project: AssessorProject; report: AssignmentReport | null; assessmentRubric: AssessmentRubric | null }
+ export interface AssignmentPage { page: number; pageSize: number; totalItems: number; totalPages: number; assignments: AssessorAssignment[] }
+-export interface AssessorMeeting { roomName?: string | null; assignmentId: string; scheduledStartAt: string | null; scheduledEndAt: string | null; meetingStartAt: string | null; meetingEndAt: string | null; joinUrl: string | null }
++export type MeetingProvider = "Jitsi" | "GoogleMeet";
++export interface AssessorMeeting { provider?: MeetingProvider | null; availableProviders?: MeetingProvider[]; roomName?: string | null; assignmentId: string; scheduledStartAt: string | null; scheduledEndAt: string | null; meetingStartAt: string | null; meetingEndAt: string | null; joinUrl: string | null }
+ export interface CountComparison { currentCount: number; previousCount: number; difference: number; growthPercentage: number | null }
+ export interface StatisticsPeriod { currentStart: string; currentEndExclusive: string; previousStart: string; previousEndExclusive: string }
+ export interface AssessorStatistics {
+@@ -64,6 +65,11 @@ export interface AssessorStatistics {
+ export interface AvailabilitySlot { id: string; startAt: string; endAt: string }
+ 
+ const reportErrors: Record<string, string> = {
++  JITSI_UNAVAILABLE: 'Jitsi hiện không khả dụng. Hãy thử Google Meet nếu đã được cấu hình.',
++  GOOGLE_MEET_NOT_CONFIGURED: 'Google Meet chưa được cấu hình.',
++  GOOGLE_MEET_UNAVAILABLE: 'Không thể tạo phòng Google Meet. Vui lòng thử lại.',
++  MEETING_CONFLICT: 'Phòng họp đã thay đổi. Vui lòng tải lại.',
++  INVALID_MEETING_PROVIDER: 'Nền tảng phòng họp không hợp lệ.',
+   VERIFICATION_COMMISSION_SNAPSHOT_MISSING: 'Giao dịch lịch sử chưa có thông tin hoa hồng. Vui lòng liên hệ bộ phận kế toán để đối soát.',
+   INVALID_CANCEL_REASON: 'Lý do hủy phải có từ 1 đến 2.000 ký tự.',
+   ASSIGNMENT_CONFLICT: 'Phân công vừa thay đổi. Vui lòng tải lại và kiểm tra trạng thái.',
+@@ -107,9 +113,10 @@ export const assessorService = {
+   cancel: (id: string, reason: string) => apiRequest<AssessorAssignment>(`/assignments/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: JSON.stringify({ reason: reason.trim() }), feedback: false }),
+   meeting: (id: string, signal?: AbortSignal) => apiRequest<AssessorMeeting>(`/assignments/${encodeURIComponent(id)}/meeting`, { signal, feedback: false }),
+   createMeeting: (id: string) => apiRequest<AssessorMeeting>(`/assignments/${encodeURIComponent(id)}/meeting`, { method: 'POST', feedback: false }),
++  switchMeetingProvider: (id: string, provider: MeetingProvider, expectedProvider?: MeetingProvider | null) => apiRequest<AssessorMeeting>(`/assignments/${encodeURIComponent(id)}/meeting/switch-provider`, { method: 'POST', body: JSON.stringify({ provider, expectedProvider }), feedback: false }),
+   getReport: (id: string, signal?: AbortSignal) => apiRequest<ReportResponse>(`/report/${encodeURIComponent(id)}`, { signal, feedback: false }),
+   meetingAction: (id: string, action: 'start' | 'end') => apiRequest<AssessorMeeting>(`/verificator/assignments/${encodeURIComponent(id)}/meeting/${action}`, { method: 'POST', feedback: false }),
+-  joinMeeting: (id: string) => apiRequest<{ joinUrl: string }>(`/assignments/${encodeURIComponent(id)}/meeting/join`, { method: 'POST', feedback: false }),
++  joinMeeting: (id: string) => apiRequest<{ joinUrl: string; provider?: MeetingProvider | null }>(`/assignments/${encodeURIComponent(id)}/meeting/join`, { method: 'POST', feedback: false }),
+   getDraft: (id: string, signal?: AbortSignal) => apiRequest<ReportDraftResponse>(draftPath(id), { signal, feedback: false }),
+   saveDraft: (id: string, { findings, recommendations, assessment }: SaveReportDraftRequest) => apiRequest<ReportDraftResponse>(
+     draftPath(id), { method: 'PUT', body: JSON.stringify({ findings, recommendations, assessment }), feedback: false },
+diff --git a/src/services/project-errors.ts b/src/services/project-errors.ts
+index 37d0d4f..67aa856 100644
+--- a/src/services/project-errors.ts
++++ b/src/services/project-errors.ts
+@@ -97,6 +97,10 @@ export function localizeProjectError(path: string, method: string, status: numbe
+       INVALID_MEETING_STATE: 'Trạng thái buổi thẩm định đã thay đổi. Vui lòng làm mới.',
+       CLOCK_CONFLICT: 'Chưa thể cập nhật thời điểm phiên. Vui lòng thử lại hoặc liên hệ hỗ trợ.',
+       MEETING_CONFLICT: 'Phòng họp vừa thay đổi. Vui lòng làm mới trước khi thử lại.',
++      JITSI_UNAVAILABLE: 'Jitsi hiện không khả dụng. Vui lòng thử lại hoặc liên hệ thẩm định viên để đổi phòng.',
++      GOOGLE_MEET_NOT_CONFIGURED: 'Google Meet chưa được cấu hình.',
++      GOOGLE_MEET_UNAVAILABLE: 'Không thể tạo Google Meet. Vui lòng thử lại.',
++      INVALID_MEETING_PROVIDER: 'Nền tảng phòng họp không hợp lệ.',
+       JITSI_NOT_CONFIGURED: 'Dịch vụ phòng họp chưa sẵn sàng. Vui lòng thử lại sau.',
+     };
+     return (code && meetingMessages[code]) || (/[À-ỹĐđ]/.test(message) ? message : 'Không thể truy cập phòng họp. Vui lòng thử lại.');
+diff --git a/src/types/verification-meeting.ts b/src/types/verification-meeting.ts
+index ebf1ee7..669e1a9 100644
+--- a/src/types/verification-meeting.ts
++++ b/src/types/verification-meeting.ts
+@@ -1,10 +1,11 @@
+-export type MeetingResponse = {
++export type MeetingProvider = "Jitsi" | "GoogleMeet";
++export type MeetingResponse = { provider?: MeetingProvider | null; availableProviders?: MeetingProvider[];
+   assignmentId: string; projectVerificationId: string;
+   roomName: string | null; joinUrl: string | null;
+   scheduledStartAt: string | null; scheduledEndAt: string | null;
+   meetingStartAt: string | null; meetingEndAt: string | null;
+ };
+-export type MeetingJoinResponse = {
++export type MeetingJoinResponse = { provider?: MeetingProvider | null;
+   assignmentId: string; projectVerificationId: string; joinUrl: string;
+ };
+ export const isMeetingId = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);

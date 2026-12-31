@@ -12,7 +12,7 @@ using UniNet.Infrastructure.Data;
 
 namespace UniNet.Application.Services;
 
-public sealed class MeetingService(UniNetDbContext db, IConfiguration configuration) : IMeetingService
+public sealed class MeetingService(UniNetDbContext db, IConfiguration configuration, IMeetingProviderClient? providers = null) : IMeetingService
 {
     public async Task<MeetingResponse> GetAsync(Guid assignmentId, Guid accountId, CancellationToken ct = default)
     {
@@ -25,36 +25,89 @@ public sealed class MeetingService(UniNetDbContext db, IConfiguration configurat
         var assignment = await GetAuthorizedAsync(assignmentId, accountId, false, ct);
         var verification = assignment.ProjectVerification;
         Require(verification.MeetingEndAt == null, "INVALID_MEETING_STATE", "The meeting has already ended.", 409);
-        Require(verification.MeetingRoomName != null, "MEETING_ROOM_REQUIRED", "Create the meeting room before joining it.", 409);
+        Require(HasRoom(verification), "MEETING_ROOM_REQUIRED", "Create the meeting room before joining it.", 409);
         var meeting = ToResponse(assignment);
-        return new(assignment.Id, verification.Id, meeting.JoinUrl!);
+        return new(assignment.Id, verification.Id, meeting.JoinUrl!, meeting.Provider);
+    }
+
+    private const string Jitsi = "Jitsi";
+    private const string GoogleMeet = "GoogleMeet";
+    private static string? CurrentProvider(ProjectVerification v) => v.MeetingProvider ?? (v.MeetingRoomName != null ? Jitsi : null);
+    private static bool HasRoom(ProjectVerification v) => CurrentProvider(v) == GoogleMeet
+        ? !string.IsNullOrWhiteSpace(v.MeetingJoinUrl) : v.MeetingRoomName != null;
+    private bool GoogleConfigured => providers != null && configuration.GetValue<bool>("GoogleMeet:Enabled") &&
+        new[] { "ClientId", "ClientSecret", "RefreshToken" }.All(k => !string.IsNullOrWhiteSpace(configuration["GoogleMeet:" + k]));
+    private string[] AvailableProviders()
+    {
+        var values = new List<string>();
+        try { RequireBaseUri(); values.Add(Jitsi); } catch (MeetingException) { }
+        if (GoogleConfigured) values.Add(GoogleMeet);
+        return values.ToArray();
     }
 
     public Task<MeetingResponse> GetOrCreateRoomAsync(Guid assignmentId, Guid accountId,
-        CancellationToken ct = default) => MutateAsync(assignmentId, accountId, false, assignment =>
+        CancellationToken ct = default) => MutateAsync(assignmentId, accountId, false, async assignment =>
     {
-        var verification = assignment.ProjectVerification;
-        Require(verification.MeetingEndAt == null, "INVALID_MEETING_STATE", "The meeting has already ended.", 409);
-        if (verification.MeetingRoomName == null)
-        {
-            verification.MeetingRoomName = "uninet-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
-            verification.UpdatedAt = DateTimeOffset.UtcNow;
-        }
+        var v = assignment.ProjectVerification;
+        Require(v.MeetingEndAt == null, "INVALID_MEETING_STATE", "The meeting has already ended.", 409);
+        if (HasRoom(v)) return;
+        // Jitsi is always first. If the HTTP probe/configuration fails, try the configured Google fallback.
+        try { await CreateRoomAsync(v, Jitsi, ct); }
+        catch (MeetingException ex) when (GoogleConfigured && (ex.Code is "JITSI_NOT_CONFIGURED" or "JITSI_UNAVAILABLE"))
+        { await CreateRoomAsync(v, GoogleMeet, ct); }
     }, ct);
+
+    public Task<MeetingResponse> SwitchProviderAsync(Guid assignmentId, Guid accountId, SwitchMeetingProviderRequest request,
+        CancellationToken ct = default) => MutateAsync(assignmentId, accountId, true, async assignment =>
+    {
+        var v = assignment.ProjectVerification;
+        Require(v.MeetingEndAt == null, "INVALID_MEETING_STATE", "The meeting has already ended.", 409);
+        Require(request.Provider is Jitsi or GoogleMeet, "INVALID_MEETING_PROVIDER", "Nền tảng phòng họp không hợp lệ.", 400);
+        if (HasRoom(v) && CurrentProvider(v) == request.Provider) return;
+        Require(request.ExpectedProvider == null || request.ExpectedProvider == CurrentProvider(v),
+            "MEETING_CONFLICT", "Phòng họp đã thay đổi. Vui lòng tải lại.", 409);
+        await CreateRoomAsync(v, request.Provider, ct);
+    }, ct);
+
+    private async Task CreateRoomAsync(ProjectVerification v, string provider, CancellationToken ct)
+    {
+        if (provider == Jitsi)
+        {
+            var name = "uninet-" + Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
+            var url = new Uri(RequireBaseUri(), Uri.EscapeDataString(name));
+            if (providers != null && configuration.GetValue("Jitsi:HealthCheckEnabled", true))
+                Require(await providers.IsJitsiAvailableAsync(url, ct), "JITSI_UNAVAILABLE", "Jitsi hiện không khả dụng.", 503);
+            v.MeetingRoomName = name;
+            v.MeetingJoinUrl = url.AbsoluteUri;
+            v.ExternalMeetingId = null;
+        }
+        else
+        {
+            Require(GoogleConfigured, "GOOGLE_MEET_NOT_CONFIGURED", "Google Meet chưa được cấu hình.", 503);
+            var room = await providers!.CreateGoogleRoomAsync(ct);
+            v.MeetingRoomName = null;
+            v.MeetingJoinUrl = room.Url;
+            v.ExternalMeetingId = room.Id;
+        }
+        v.MeetingProvider = provider;
+        v.UpdatedAt = DateTimeOffset.UtcNow;
+    }
 
     public Task<MeetingResponse> StartAsync(Guid assignmentId, Guid accountId, CancellationToken ct = default) =>
         MutateAsync(assignmentId, accountId, true, assignment =>
         {
-            Require(assignment.ProjectVerification.MeetingRoomName != null,
+            Require(HasRoom(assignment.ProjectVerification),
                 "MEETING_ROOM_REQUIRED", "Create the meeting room before starting it.", 409);
             VerificationMeetingLifecycle.Start(assignment, DateTimeOffset.UtcNow, allowRepeated: true);
+            return Task.CompletedTask;
         }, ct);
 
     public Task<MeetingResponse> EndAsync(Guid assignmentId, Guid accountId, CancellationToken ct = default) =>
-        MutateAsync(assignmentId, accountId, true,
-            assignment => VerificationMeetingLifecycle.End(assignment, DateTimeOffset.UtcNow, allowRepeated: true), ct,
-            requireJitsiConfiguration: false);
-
+        MutateAsync(assignmentId, accountId, true, assignment =>
+        {
+            VerificationMeetingLifecycle.End(assignment, DateTimeOffset.UtcNow, allowRepeated: true);
+            return Task.CompletedTask;
+        }, ct);
     private async Task<VerificationAssignment> GetAuthorizedAsync(Guid assignmentId, Guid accountId,
         bool verificatorOnly, CancellationToken ct, bool allowMembers = true)
     {
@@ -83,12 +136,14 @@ public sealed class MeetingService(UniNetDbContext db, IConfiguration configurat
     {
         var verification = assignment.ProjectVerification;
         // Finished meetings retain metadata, but no longer advertise a join URL.
-        var joinUrl = verification.MeetingRoomName != null && verification.MeetingEndAt == null
-            ? new Uri(RequireBaseUri(), Uri.EscapeDataString(verification.MeetingRoomName)).AbsoluteUri : null;
-        return new(assignment.Id, verification.Id, verification.MeetingRoomName, joinUrl,
-            verification.ScheduledStartAt, verification.ScheduledEndAt, verification.MeetingStartAt, verification.MeetingEndAt);
+        var provider = CurrentProvider(verification);
+        var joinUrl = HasRoom(verification) && verification.MeetingEndAt == null
+            ? verification.MeetingJoinUrl ?? new Uri(RequireBaseUri(), Uri.EscapeDataString(verification.MeetingRoomName!)).AbsoluteUri : null;
+        // roomName remains a nonempty readiness marker for older clients; Google uses resource name.
+        return new(assignment.Id, verification.Id, verification.MeetingRoomName ?? verification.ExternalMeetingId, joinUrl,
+            verification.ScheduledStartAt, verification.ScheduledEndAt, verification.MeetingStartAt, verification.MeetingEndAt,
+            provider, AvailableProviders());
     }
-
     private Uri RequireBaseUri()
     {
         var value = configuration["Jitsi:BaseUrl"];
@@ -100,14 +155,19 @@ public sealed class MeetingService(UniNetDbContext db, IConfiguration configurat
     }
 
     private async Task<MeetingResponse> MutateAsync(Guid assignmentId, Guid accountId, bool verificatorOnly,
-        Action<VerificationAssignment> action, CancellationToken ct, bool requireJitsiConfiguration = true)
+        Func<VerificationAssignment, Task> action, CancellationToken ct)
     {
         try
         {
             await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            if (db.Database.IsNpgsql())
+            {
+                var locked = await db.Database.SqlQuery<bool>($"SELECT pg_try_advisory_xact_lock(hashtextextended({assignmentId.ToString()}, 0)) AS \"Value\"").SingleAsync(ct);
+                Require(locked, "MEETING_CONFLICT", "Phòng họp đang được cập nhật. Vui lòng thử lại.", 409);
+            }
             var assignment = await GetAuthorizedAsync(assignmentId, accountId, verificatorOnly, ct, allowMembers: false);
-            if (requireJitsiConfiguration) RequireBaseUri();
-            action(assignment);
+
+            await action(assignment);
             var result = ToResponse(assignment);
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
