@@ -269,4 +269,82 @@ public sealed partial class ProjectVerificationTests
             data.Service.GetOrCreateRoomAsync(data.Assignment, f.Owner.Id))).Code);
         Assert.Null((await f.Db.ProjectVerifications.SingleAsync()).MeetingRoomName);
     }
+
+    private sealed class FakeMeetingProvider(bool jitsiAvailable) : IMeetingProviderClient
+    {
+        public bool JitsiAvailable { get; set; } = jitsiAvailable;
+        public bool GoogleFails { get; set; }
+        public int GoogleCalls { get; private set; }
+        public Task<bool> IsJitsiAvailableAsync(Uri room, CancellationToken ct) => Task.FromResult(JitsiAvailable);
+        public Task<(string Id, string Url)> CreateGoogleRoomAsync(CancellationToken ct)
+        {
+            GoogleCalls++;
+            if (GoogleFails) throw new MeetingException("GOOGLE_MEET_UNAVAILABLE", "test", 503);
+            return Task.FromResult(("spaces/test123", "https://meet.google.com/abc-defg-hij"));
+        }
+    }
+
+    private static void EnableGoogle(Fixture f)
+    {
+        f.Configuration["GoogleMeet:Enabled"] = "true";
+        f.Configuration["GoogleMeet:ClientId"] = "fake";
+        f.Configuration["GoogleMeet:ClientSecret"] = "fake";
+        f.Configuration["GoogleMeet:RefreshToken"] = "fake";
+    }
+
+    [Fact]
+    public async Task JitsiIsPreferredAndGoogleIsNeverCalledWhenAvailable()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var data = await PrepareMeetingAsync(f);
+        EnableGoogle(f);
+        var client = new FakeMeetingProvider(true);
+        var service = new MeetingService(f.Db, f.Configuration, client);
+        var room = await service.GetOrCreateRoomAsync(data.Assignment, f.Owner.Id);
+        Assert.Equal("Jitsi", room.Provider);
+        Assert.Equal(0, client.GoogleCalls);
+        Assert.Equal(room.JoinUrl, (await service.JoinAsync(data.Assignment, data.Staff.AccountId)).JoinUrl);
+    }
+
+    [Fact]
+    public async Task JitsiFailureUsesGoogleOnceAndAssessorCanSwitchWithoutResettingLifecycle()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var data = await PrepareMeetingAsync(f);
+        EnableGoogle(f);
+        var client = new FakeMeetingProvider(false);
+        var service = new MeetingService(f.Db, f.Configuration, client);
+        var room = await service.GetOrCreateRoomAsync(data.Assignment, f.Owner.Id);
+        Assert.Equal("GoogleMeet", room.Provider);
+        Assert.NotNull(room.RoomName);
+        Assert.Equal(room.JoinUrl, (await service.GetOrCreateRoomAsync(data.Assignment, data.Staff.AccountId)).JoinUrl);
+        Assert.Equal(room.JoinUrl, (await service.JoinAsync(data.Assignment, f.Owner.Id)).JoinUrl);
+        Assert.Equal(1, client.GoogleCalls);
+        var started = await service.StartAsync(data.Assignment, data.Staff.AccountId);
+        client.JitsiAvailable = true;
+        Assert.Equal("FORBIDDEN", (await Assert.ThrowsAsync<MeetingException>(() =>
+            service.SwitchProviderAsync(data.Assignment, f.Owner.Id, new("Jitsi","GoogleMeet")))).Code);
+        var switched = await service.SwitchProviderAsync(data.Assignment, data.Staff.AccountId, new("Jitsi","GoogleMeet"));
+        Assert.Equal("Jitsi", switched.Provider);
+        Assert.Equal(started.MeetingStartAt, switched.MeetingStartAt);
+        Assert.Equal(switched.JoinUrl, (await service.JoinAsync(data.Assignment, f.Owner.Id)).JoinUrl);
+        await service.EndAsync(data.Assignment, data.Staff.AccountId);
+        Assert.Equal("INVALID_MEETING_STATE", (await Assert.ThrowsAsync<MeetingException>(() =>
+            service.SwitchProviderAsync(data.Assignment, data.Staff.AccountId, new("GoogleMeet","Jitsi")))).Code);
+    }
+
+    [Fact]
+    public async Task FailedGoogleSwitchRetainsExistingJitsiRoom()
+    {
+        await using var f = await Fixture.CreateAsync();
+        var data = await PrepareMeetingAsync(f);
+        EnableGoogle(f);
+        var client = new FakeMeetingProvider(true) { GoogleFails = true };
+        var service = new MeetingService(f.Db, f.Configuration, client);
+        var first = await service.GetOrCreateRoomAsync(data.Assignment, f.Owner.Id);
+        Assert.Equal("GOOGLE_MEET_UNAVAILABLE", (await Assert.ThrowsAsync<MeetingException>(() =>
+            service.SwitchProviderAsync(data.Assignment, data.Staff.AccountId, new("GoogleMeet","Jitsi")))).Code);
+        f.Db.ChangeTracker.Clear();
+        Assert.Equal(first.JoinUrl, (await service.GetAsync(data.Assignment, f.Owner.Id)).JoinUrl);
+    }
 }

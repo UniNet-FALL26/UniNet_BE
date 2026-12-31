@@ -70,11 +70,26 @@ public sealed class FinanceController(FinanceService finance, UniNet.Infrastruct
     [HttpPost("withdrawals/{id:guid}/review")] public async Task<WithdrawalResponse> Review(Guid id, FinanceReviewRequest request, CancellationToken ct) => WithdrawalResponse.From(await finance.ReviewAsync(Actor, id, request, ct));
     [HttpPost("withdrawals/{id:guid}/order")] public async Task<WithdrawalResponse> Order(Guid id, CancellationToken ct) => WithdrawalResponse.From(await finance.OrderAsync(Actor, id, ct));
     [HttpPost("withdrawals/{id:guid}/confirm")] public async Task<WithdrawalResponse> Confirm(Guid id, PayoutConfirmation request, CancellationToken ct) => WithdrawalResponse.From(await finance.ConfirmAsync(Actor, id, request, ct));
+    [HttpGet("report.xlsx")] public async Task<FileContentResult> ExportExcel([FromQuery] DateOnly? fromDate, [FromQuery] DateOnly? toDate,
+        [FromQuery] FinanceTransactionType? type, CancellationToken ct)
+    {
+        var sheets = await finance.ExportReportAsync(Actor, fromDate, toDate, type, ct);
+        return File(UniNet.API.Services.FinanceWorkbook.Create(sheets),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"bao-cao-tai-chinh-{DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)):yyyyMMdd}.xlsx");
+    }
+
     [HttpGet("report.csv")] public async Task<FileContentResult> Export(CancellationToken ct)
     {
         await NotificationPermissionPolicy.RequireAsync(db, Actor, NotificationPermissionPolicy.FinanceExport, ct);
         var r = await finance.SummaryAsync(Actor, ct);
-        var csv = "Metric,VND\r\n" + string.Join("\r\n", new[] { ("PaymentsReceived", r.PaymentsReceived), ("RefundsPaid", r.RefundsPaid), ("WithdrawalsPaid", r.WithdrawalsPaid), ("WalletIncome", r.WalletIncome), ("PendingWithdrawals", r.PendingWithdrawals), ("VerificationPlatformRevenue", r.VerificationPlatformRevenue), ("VerificationHeldAmount", r.VerificationHeldAmount), ("VerificationAssessorIncome", r.VerificationAssessorIncome) }.Select(x => x.Item1 + "," + x.Item2.ToString(CultureInfo.InvariantCulture)));
-        return File(Encoding.UTF8.GetBytes(csv), "text/csv; charset=utf-8", "finance-summary.csv");
+        var csv = "Chỉ số,Giá trị,Đơn vị\r\n" + string.Join("\r\n", new (string Label, decimal Value, string Unit)[]
+        {
+            ("Tổng tiền thực nhận", r.PaymentsReceived, "VND"), ("Tiền đã hoàn trả", r.RefundsPaid, "VND"),
+            ("Tiền rút đã chi trả", r.WithdrawalsPaid, "VND"), ("Tổng ghi có ví", r.WalletIncome, "VND"),
+            ("Tiền đang chờ rút", r.PendingWithdrawals, "VND"), ("Yêu cầu hoàn tiền chờ duyệt", r.RefundsAwaitingReview, "Yêu cầu"),
+            ("Doanh thu nền tảng từ thẩm định", r.VerificationPlatformRevenue, "VND"),
+            ("Phí thẩm định đang tạm giữ", r.VerificationHeldAmount, "VND"), ("Thu nhập ví từ thẩm định", r.VerificationAssessorIncome, "VND")
+        }.Select(x => x.Label + "," + x.Value.ToString(CultureInfo.InvariantCulture) + "," + x.Unit));
+        return File(new UTF8Encoding(true).GetPreamble().Concat(Encoding.UTF8.GetBytes(csv)).ToArray(), "text/csv; charset=utf-8", "bao-cao-tai-chinh.csv");
     }
 }

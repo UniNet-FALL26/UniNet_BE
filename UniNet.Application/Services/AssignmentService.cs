@@ -194,6 +194,7 @@ public sealed partial class AssignmentService(UniNetDbContext db) : IAssignmentS
         assignment.UpdatedAt = now;
         verification.ReservedVerificatorUserId = null;
         verification.MeetingRoomName = null;
+        verification.MeetingProvider = verification.MeetingJoinUrl = verification.ExternalMeetingId = null;
         verification.UpdatedAt = now;
         var admins = await NotificationPermissionPolicy.Recipients(db, NotificationPermissionPolicy.EvidenceReview)
             .Where(a => a.Role == AccountRole.Admin).Select(a => a.Id).ToListAsync(ct);

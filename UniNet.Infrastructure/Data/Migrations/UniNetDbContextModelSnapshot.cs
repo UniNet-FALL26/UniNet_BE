@@ -4478,6 +4478,10 @@ namespace UniNet.Infrastructure.Data.Migrations
                     b.Property<DateTimeOffset?>("MeetingEndAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("MeetingProvider").HasMaxLength(20).HasColumnType("character varying(20)");
+                    b.Property<string>("MeetingJoinUrl").HasMaxLength(500).HasColumnType("character varying(500)");
+                    b.Property<string>("ExternalMeetingId").HasMaxLength(200).HasColumnType("character varying(200)");
+
                     b.Property<string>("MeetingRoomName")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");

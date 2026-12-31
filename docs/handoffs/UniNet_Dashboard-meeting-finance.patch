@@ -1,0 +1,282 @@
+diff --git a/src/components/management/ManagementUI.tsx b/src/components/management/ManagementUI.tsx
+index 73f2371..1b2b9df 100644
+--- a/src/components/management/ManagementUI.tsx
++++ b/src/components/management/ManagementUI.tsx
+@@ -1,4 +1,6 @@
+-import { useEffect, useRef, type ReactNode } from 'react';
++import { financeService, type FinanceReportFilters } from '../../services/finance.service';
++import { getApiErrorMessage } from '../../services/api';
++import { useEffect, useRef, useState, type ReactNode } from 'react';
+ import { X } from 'lucide-react';
+ import { useAdminManagement } from '../../context/admin-management-context';
+ import { verificationStatusLabels } from '../../types/admin-management';
+@@ -39,3 +41,49 @@ export function VerificationBadge({ status, verified }: { status: number | null;
+   return <span className={'inline-block whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ' + style}>{value == null ? 'Chưa xác minh' : verificationStatusLabels[value] ?? 'Không xác định'}</span>;
+ }
+ export function ManagementToast({ message, onClose }: { message: string; onClose: () => void }) { return <div role="status" className="fixed bottom-5 right-4 z-50 flex max-w-[calc(100%-2rem)] items-center gap-4 rounded-xl border border-blue-200 bg-white p-4 text-sm text-blue-800 shadow-lg"><span>{message}</span><button aria-label="Đóng thông báo kết quả" onClick={onClose}><X size={17} /></button></div>; }
++
++export function FinanceExportDialog({ onClose }: { onClose: () => void }) {
++  const [period, setPeriod] = useState('all');
++  const [from, setFrom] = useState('');
++  const [to, setTo] = useState('');
++  const [type, setType] = useState<NonNullable<FinanceReportFilters['type']> | ''>('');
++  const [format, setFormat] = useState<'xlsx' | 'csv'>('xlsx');
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState('');
++  const [done, setDone] = useState(false);
++  const localDate = (d: Date) => d.toISOString().slice(0, 10);
++  const choosePeriod = (value: string) => {
++    setPeriod(value); setDone(false);
++    const vn = new Date(Date.now() + 7 * 3600000);
++    const y = vn.getUTCFullYear(), m = vn.getUTCMonth() + (value === 'previous' ? -1 : 0);
++    if (value === 'month' || value === 'previous') {
++      setFrom(localDate(new Date(Date.UTC(y, m, 1))));
++      setTo(localDate(new Date(Date.UTC(y, m + 1, 0))));
++    }
++  };
++  const download = async () => {
++    if (busy) return;
++    if (format === 'xlsx' && period !== 'all' && (!from || !to || from > to)) { setError('Vui lòng chọn khoảng ngày hợp lệ.'); return; }
++    setBusy(true); setError(''); setDone(false);
++    try {
++      await financeService.report({ ...(period === 'all' ? {} : { fromDate: from, toDate: to }), ...(type ? { type } : {}) }, format);
++      setDone(true);
++    } catch (e) { setError(getApiErrorMessage(e)); }
++    finally { setBusy(false); }
++  };
++  const inputClass = 'w-full rounded-lg border border-slate-300 bg-white p-2 text-sm';
++  return <ManagementDialog title="Xuất báo cáo tài chính" onClose={onClose}>
++    <div className="space-y-4">
++      <label className="block text-sm font-medium">Định dạng<select className={inputClass} value={format} disabled={busy} onChange={e => { setFormat(e.target.value as 'xlsx' | 'csv'); setDone(false); }}><option value="xlsx">Excel (.xlsx) – 6 sheet chi tiết</option><option value="csv">CSV (.csv) – tổng hợp toàn hệ thống</option></select></label>
++      {format === 'xlsx' && <>
++        <label className="block text-sm font-medium">Khoảng thời gian<select className={inputClass} value={period} disabled={busy} onChange={e => choosePeriod(e.target.value)}><option value="all">Toàn bộ thời gian</option><option value="month">Tháng này</option><option value="previous">Tháng trước</option><option value="custom">Tùy chỉnh</option></select></label>
++        {period !== 'all' && <div className="grid grid-cols-2 gap-3"><label className="text-sm">Từ ngày<input type="date" className={inputClass} value={from} disabled={busy || period !== 'custom'} onChange={e => setFrom(e.target.value)}/></label><label className="text-sm">Đến ngày<input type="date" className={inputClass} min={from} value={to} disabled={busy || period !== 'custom'} onChange={e => setTo(e.target.value)}/></label></div>}
++        <label className="block text-sm font-medium">Loại giao dịch<select className={inputClass} value={type} disabled={busy} onChange={e => setType(e.target.value as typeof type)}><option value="">Tất cả</option><option value="ProjectVerification">Thẩm định dự án</option><option value="Advertisement">Quảng cáo</option></select></label>
++        <p className="text-xs text-slate-500">Giờ Việt Nam (UTC+7). Số dư hiện tại được chú thích riêng trong báo cáo.</p>
++      </>}
++      {error && <ManagementError message={error}/>}
++      {done && <p role="status" className="text-sm text-emerald-700">Đã tải báo cáo tài chính.</p>}
++      <button type="button" className={managementButton} disabled={busy} onClick={() => void download()}>{busy ? 'Đang xuất…' : 'Tải báo cáo'}</button>
++    </div>
++  </ManagementDialog>;
++}
+\ No newline at end of file
+diff --git a/src/pages/accountant/AccountantStatisticsPage.tsx b/src/pages/accountant/AccountantStatisticsPage.tsx
+index 90475b3..374b033 100644
+--- a/src/pages/accountant/AccountantStatisticsPage.tsx
++++ b/src/pages/accountant/AccountantStatisticsPage.tsx
+@@ -9,7 +9,6 @@ import {
+   Percent,
+   Layers,
+   Eye,
+-  CheckCircle2,
+   ShieldCheck,
+   Clock,
+   RotateCcw,
+@@ -21,8 +20,8 @@ import {
+ } from '../../services/finance.service';
+ import { useAdminManagement } from '../../context/admin-management-context';
+ import { useAdminResource } from '../../hooks/useAdminResource';
+-import { getApiErrorMessage } from '../../services/api';
+ import {
++  FinanceExportDialog,
+   ManagementAccess,
+   ManagementDialog,
+   ManagementError,
+@@ -85,8 +84,6 @@ function AccountantStatisticsContent() {
+   const [typeFilter, setTypeFilter] = useState<string>('all');
+   const [revision, setRevision] = useState(0);
+   const [exporting, setExporting] = useState(false);
+-  const [error, setError] = useState('');
+-  const [notice, setNotice] = useState('');
+ 
+   // 1. Tải toàn bộ chỉ số từ API /api/admin/finance/summary
+   const loadSummary = useCallback(
+@@ -113,20 +110,6 @@ function AccountantStatisticsContent() {
+   const paymentsList = paymentsResource.data?.items || [];
+   const paymentsTotal = paymentsResource.data?.total || 0;
+ 
+-  const handleExport = async () => {
+-    setExporting(true);
+-    setError('');
+-    try {
+-      await financeService.report();
+-      setNotice('Báo cáo tài chính đã được tải xuống.');
+-      setTimeout(() => setNotice(''), 4000);
+-    } catch (e) {
+-      setError(getApiErrorMessage(e));
+-    } finally {
+-      setExporting(false);
+-    }
+-  };
+-
+   // Ánh xạ chính xác các trường từ summary API (không dùng fallback '0 ₫' cho field chưa có)
+   const verificationHeldAmount = formatOptionalMoney(summary?.verificationHeldAmount);
+   const verificationPlatformRevenue = formatOptionalMoney(
+@@ -201,10 +184,11 @@ function AccountantStatisticsContent() {
+             <span>Tải lại</span>
+           </button>
+ 
++          {exporting && <FinanceExportDialog onClose={() => setExporting(false)} />}
+           {access.has('finance.report.export') && (
+             <button
+               type="button"
+-              onClick={() => void handleExport()}
++              onClick={() => setExporting(true)}
+               disabled={exporting}
+               className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-60 shadow-xs transition-colors"
+             >
+@@ -215,22 +199,12 @@ function AccountantStatisticsContent() {
+         </div>
+       </div>
+ 
+-      {error && <ManagementError message={error} />}
+       {summaryResource.error && (
+         <ManagementError
+           message={summaryResource.error}
+           retry={summaryResource.reload}
+         />
+       )}
+-      {notice && (
+-        <div
+-          role="status"
+-          className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800"
+-        >
+-          <CheckCircle2 size={18} className="text-emerald-600 shrink-0" />
+-          <span>{notice}</span>
+-        </div>
+-      )}
+ 
+       {/* 5 Thẻ chỉ số chính */}
+       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+diff --git a/src/pages/accountant/AccountantWithdrawalsPage.tsx b/src/pages/accountant/AccountantWithdrawalsPage.tsx
+index 51826ac..127dee8 100644
+--- a/src/pages/accountant/AccountantWithdrawalsPage.tsx
++++ b/src/pages/accountant/AccountantWithdrawalsPage.tsx
+@@ -139,8 +139,8 @@ function AccountantWithdrawalsContent() {
+     setExporting(true);
+     setError('');
+     try {
+-      await financeService.report();
+-      setNotice('Đã xuất báo cáo yêu cầu rút tiền thành công.');
++      await financeService.report(undefined, 'xlsx');
++      setNotice('Đã xuất báo cáo tài chính thành công.');
+       setTimeout(() => setNotice(''), 4000);
+     } catch (e) {
+       setError(getApiErrorMessage(e));
+diff --git a/src/pages/admin/FinancePage.tsx b/src/pages/admin/FinancePage.tsx
+index 575a085..49cb4a6 100644
+--- a/src/pages/admin/FinancePage.tsx
++++ b/src/pages/admin/FinancePage.tsx
+@@ -21,6 +21,7 @@ import { useAdminManagement } from '../../context/admin-management-context';
+ import { useAuth } from '../../context/AuthContext';
+ import { useAdminResource } from '../../hooks/useAdminResource';
+ import {
++  FinanceExportDialog,
+   ManagementAccess,
+   ManagementDialog,
+   ManagementError,
+@@ -198,18 +199,6 @@ function FinanceContent({ initialTab }: { initialTab: FinanceTab }) {
+     setRevision((v) => v + 1);
+   };
+ 
+-  const report = async () => {
+-    setExporting(true);
+-    setError('');
+-    try {
+-      await financeService.report();
+-    } catch (e) {
+-      setError(getFinanceErrorMessage(e));
+-    } finally {
+-      setExporting(false);
+-    }
+-  };
+-
+   const switchTab = (next: FinanceTab) => {
+     setTab(next);
+     setPage(1);
+@@ -269,11 +258,12 @@ function FinanceContent({ initialTab }: { initialTab: FinanceTab }) {
+           >
+             <RefreshCw size={16} />
+           </button>
++          {exporting && <FinanceExportDialog onClose={() => setExporting(false)} />}
+           {access.has('finance.report.export') && (
+             <button
+               className={managementButton}
+               disabled={exporting}
+-              onClick={() => void report()}
++              onClick={() => setExporting(true)}
+             >
+               <ArrowDownToLine size={16} />
+               Xuất báo cáo
+diff --git a/src/services/finance.service.ts b/src/services/finance.service.ts
+index 7571770..426ea80 100644
+--- a/src/services/finance.service.ts
++++ b/src/services/finance.service.ts
+@@ -1,4 +1,6 @@
+ import { apiClient } from './api';
++import axios from 'axios';
++export type FinanceReportFilters = { fromDate?: string; toDate?: string; type?: 'Advertisement' | 'ProjectVerification' };
+ 
+ export const FinanceTransactionType = {
+   Advertisement: 0,
+@@ -293,15 +295,25 @@ export const financeService = {
+   mutate: async (path: string, data?: unknown) =>
+     (await apiClient.post(base + '/' + path, data)).data,
+ 
+-  report: async () => {
+-    const response = await apiClient.get(base + '/report.csv', {
+-      responseType: 'blob',
+-    });
+-    const url = URL.createObjectURL(response.data);
+-    const link = document.createElement('a');
+-    link.href = url;
+-    link.download = 'bao-cao-tai-chinh.csv';
+-    link.click();
+-    URL.revokeObjectURL(url);
++  report: async (filters?: FinanceReportFilters, format: 'xlsx' | 'csv' = 'xlsx') => {
++    try {
++      const response = await apiClient.get(base + '/report.' + format, {
++        params: format === 'xlsx' ? filters : undefined,
++        responseType: 'blob',
++      });
++      const url = URL.createObjectURL(response.data);
++      const link = document.createElement('a');
++      link.href = url;
++      link.download = 'bao-cao-tai-chinh.' + format;
++      document.body.appendChild(link);
++      link.click();
++      link.remove();
++      setTimeout(() => URL.revokeObjectURL(url), 1000);
++    } catch (error) {
++      if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
++        try { error.response.data = JSON.parse(await error.response.data.text()); } catch { /* retain original error */ }
++      }
++      throw error;
++    }
+   },
+-};
++};
+\ No newline at end of file
+diff --git a/tests/finance-browser-check.cjs b/tests/finance-browser-check.cjs
+index 496f55e..d91bfb5 100644
+--- a/tests/finance-browser-check.cjs
++++ b/tests/finance-browser-check.cjs
+@@ -41,7 +41,7 @@ const roles = { admin: 6, accountant: 5, verifier: 3, moderator: 4, assessor: 2
+           financeReads++;
+           if (path.endsWith('/summary')) return ok({ paymentsReceived: '9007199254740993', refundsPaid: '0', withdrawalsPaid: '0', walletIncome: '1000', pendingWithdrawals: '1000', refundsAwaitingReview: 1 });
+           if (path.endsWith('/recipients')) return ok([{ accountId: guid(20), fullName: 'Recipient', email: 'recipient@fixture.test' }]);
+-          if (path.endsWith('/report.csv')) return route.fulfill({ contentType: 'text/csv', body: 'Metric,VND\nPaymentsReceived,9007199254740993' });
++          if (path.endsWith('/report.xlsx')) return route.fulfill({ contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', body: 'test workbook' });
+           const items = path.endsWith('/withdrawals') ? [withdrawal] : path.endsWith('/refunds') ? refunds : path.endsWith('/payments') ? [{ id: guid(40), accountId: guid(20), fullName: 'Payer', email: 'payer@fixture.test', packageName: 'Package', amount: '9007199254740993', reservedRefund: '0', status: 1, createdAt: '2026-11-01T00:00:00Z' }] : [];
+           return ok({ items, page: 1, pageSize: 30, total: items.length });
+         }
+@@ -72,7 +72,7 @@ const roles = { admin: 6, accountant: 5, verifier: 3, moderator: 4, assessor: 2
+         await page.getByLabel('Số tiền (VND)').fill('1000'); await page.getByLabel('Lý do / nội dung chứng từ').fill('Project income'); await page.getByLabel('Mã chứng từ thu nhập (duy nhất)').fill('INCOME-001');
+         await page.getByRole('dialog').getByRole('button', { name: 'Ghi nhận thu nhập vào ví', exact: true }).click();
+         await page.getByRole('dialog').waitFor({ state: 'hidden' });
+-        const download = page.waitForEvent('download'); await page.getByRole('button', { name: 'Xuất báo cáo' }).click(); assert.equal((await download).suggestedFilename(), 'bao-cao-tai-chinh.csv');
++        const download = page.waitForEvent('download'); await page.getByRole('button', { name: 'Xuất báo cáo' }).click(); await page.getByRole('button', { name: 'Tải báo cáo' }).click(); assert.equal((await download).suggestedFilename(), 'bao-cao-tai-chinh.xlsx');
+         fs.mkdirSync('dist/finance-check', { recursive: true }); await page.screenshot({ path: 'dist/finance-check/admin-desktop.png', fullPage: true });
+         await page.setViewportSize({ width: 390, height: 844 }); await page.screenshot({ path: 'dist/finance-check/admin-mobile.png', fullPage: true });
+         assert(writes.some(w => w.path.endsWith('/order'))); assert(writes.some(w => w.body.bankReference === 'TX-123'));

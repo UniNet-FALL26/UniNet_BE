@@ -859,6 +859,9 @@ public sealed partial class UniNetDbContext(DbContextOptions<UniNetDbContext> op
             e.Property(x => x.Status).HasConversion<short>().IsRequired();
             e.Property(x => x.BookingStatus).HasConversion<short>();
             e.Property(x => x.MeetingRoomName).HasMaxLength(200);
+            e.Property(x => x.MeetingProvider).HasMaxLength(20);
+            e.Property(x => x.MeetingJoinUrl).HasMaxLength(500);
+            e.Property(x => x.ExternalMeetingId).HasMaxLength(200);
             e.HasIndex(x => x.MeetingRoomName).IsUnique();
             e.HasIndex(x => new { x.BookingStatus, x.ReservedUntil });
             e.HasIndex(x => x.ReservationId).IsUnique();
