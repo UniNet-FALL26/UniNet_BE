@@ -14,6 +14,53 @@ namespace UniNet.Tests;
 
 public sealed class ProjectHubTests
 {
+    [Fact]
+    public async Task CompletedProjectCanEditDetailsAndAppendDemoAcrossSeparateRequests()
+    {
+        await using var f = await Fixture.Create();
+        var p = await f.Internal();
+        p = await f.Service.CompleteAsync(p.Id, f.Owner.Id, default);
+        var release = await f.Db.ProjectVersions.AsNoTracking().SingleAsync(v => v.ProjectId == p.Id);
+        var image = new UploadedFile { OwnerAccountId = f.Owner.Id, Url = "https://files.test/demo.png",
+            PublicId = "demo-image", FileName = "demo.png", Format = "png", ResourceType = "image", SizeBytes = 100 };
+        var video = new UploadedFile { OwnerAccountId = f.Owner.Id, Url = "https://files.test/demo.mp4",
+            PublicId = "demo-video", FileName = "demo.mp4", Format = "mp4", ResourceType = "video", SizeBytes = 100 };
+        f.Db.UploadedFiles.AddRange(image, video);
+        await f.Db.SaveChangesAsync();
+        f.Db.ChangeTracker.Clear();
+        p = await f.Service.UpdateAsync(p.Id, f.Owner.Id, new() { Details = p.Details with { Description = "Detailed implementation" } }, default);
+        Assert.Equal(1, p.Version);
+        f.Db.ChangeTracker.Clear();
+        p = await f.Service.AddResourceAsync(p.Id, f.Owner.Id, "media", new(image.Url, image.FileName, "image"), default);
+        Assert.Equal(1, p.Version);
+        f.Db.ChangeTracker.Clear();
+        p = await f.Service.AddResourceAsync(p.Id, f.Owner.Id, "media", new(video.Url, video.FileName, "video"), default);
+        Assert.Equal(1, p.Version);
+        f.Db.ChangeTracker.Clear();
+        var detail = await f.Service.VersionDetailAsync(p.Id, 1, f.Owner.Id, default);
+        Assert.Equal(release.Id, detail.ProjectVersionId);
+        Assert.Equal("Detailed implementation", detail.Project.Details!.Description);
+        Assert.Equal(2, detail.Project.Details.Media.Length);
+        Assert.Single(await f.Db.ProjectVersions.ToListAsync());
+    }
+
+    [Fact]
+    public async Task LegacyNullDemoEntriesDoNotBreakProjectReadOrResourceAppend()
+    {
+        await using var f = await Fixture.Create();
+        var p = await f.Internal();
+        var details = await f.Db.ProjectDetails.SingleAsync(d => d.ProjectId == p.Id);
+        details.Media = "[null,{\"name\":\"Missing URL\",\"type\":\"image\"}]";
+        var upload = new UploadedFile { OwnerAccountId = f.Owner.Id, Url = "https://files.test/demo.png",
+            PublicId = "demo-image", FileName = "demo.png", Format = "png", ResourceType = "image", SizeBytes = 100 };
+        f.Db.UploadedFiles.Add(upload);
+        await f.Db.SaveChangesAsync();
+        f.Db.ChangeTracker.Clear();
+        Assert.Empty((await f.Service.GetAsync(p.Id, f.Owner.Id, default)).Details.Media);
+        var updated = await f.Service.AddResourceAsync(p.Id, f.Owner.Id, "media", new(upload.Url, upload.FileName, "image"), default);
+        Assert.Equal(upload.Url, Assert.Single(updated.Details.Media).Url);
+    }
+
     [Theory]
     [InlineData(ProjectMemberStatus.Left)]
     [InlineData(ProjectMemberStatus.Kicked)]

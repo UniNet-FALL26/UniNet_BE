@@ -38,7 +38,14 @@ public sealed class FinanceWalletTests : IAsyncLifetime
             await service.CreditAsync(accountant.Id, new(owner.Id, 100, $"REPORT-{i}", "=SUM(1,2)"), default);
         var report = await service.ExportReportAsync(accountant.Id, null, null, null);
         Assert.Equal(6, report.Count);
+        Assert.Equal("Tổng quan", report[0].Name);
+        Assert.All(report.Skip(1), sheet =>
+        {
+            Assert.DoesNotContain(sheet.Headers, header => header.StartsWith("Mã") || header == "Tham chiếu");
+            Assert.All(sheet.Rows, row => Assert.Equal(sheet.Headers.Length, row.Length));
+        });
         Assert.Equal(35, report.Single(s => s.Name == "Biến động ví").Rows.Count);
+        Assert.All(report.Single(s => s.Name == "Biến động ví").Rows, row => Assert.Equal("Ghi nhận ví", row[2]));
         using var archive = new System.IO.Compression.ZipArchive(new MemoryStream(UniNet.API.Services.FinanceWorkbook.Create(report)));
         Assert.NotNull(archive.GetEntry("xl/workbook.xml"));
         using var stream = archive.GetEntry("xl/worksheets/sheet6.xml")!.Open();
@@ -47,6 +54,7 @@ public sealed class FinanceWalletTests : IAsyncLifetime
         Assert.Equal(36, xml.Descendants(ns + "row").Count());
         Assert.Empty(xml.Descendants(ns + "f"));
         Assert.Contains(xml.Descendants(ns + "t"), e => e.Value == "=SUM(1,2)");
+        Assert.DoesNotContain(xml.Descendants(ns + "t"), e => e.Value.StartsWith("REPORT-"));
         var past = await service.ExportReportAsync(accountant.Id, new DateOnly(2000,1,1), new DateOnly(2000,1,2), null);
         Assert.Empty(past.Single(s => s.Name == "Biến động ví").Rows);
         var ads = await service.ExportReportAsync(accountant.Id, null, null, FinanceTransactionType.Advertisement);
@@ -69,7 +77,7 @@ public sealed class FinanceWalletTests : IAsyncLifetime
         db.AddRange(payment, refund); await db.SaveChangesAsync();
         var dec1 = await service.ExportReportAsync(accountant.Id, new DateOnly(2026,12,1), new DateOnly(2026,12,1), null);
         var row = Assert.Single(dec1.Single(s => s.Name == "Giao dịch thanh toán").Rows);
-        Assert.Equal(600m, row[6]); Assert.Equal(400m, row[7]);
+        Assert.Equal(600m, row[5]); Assert.Equal(400m, row[6]);
         var dec2 = await service.ExportReportAsync(accountant.Id, new DateOnly(2026,12,2), new DateOnly(2026,12,2), null);
         Assert.Empty(dec2.Single(s => s.Name == "Giao dịch thanh toán").Rows);
         Assert.Single(dec2.Single(s => s.Name == "Hoàn tiền").Rows);

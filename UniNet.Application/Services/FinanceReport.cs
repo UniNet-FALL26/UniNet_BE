@@ -25,6 +25,13 @@ public sealed partial class FinanceService
         WithdrawalState.Paid => "Đã chi trả", WithdrawalState.Rejected => "Từ chối", WithdrawalState.Cancelled => "Đã hủy", _ => "Không xác định"
     };
     private static string TypeVi(bool verification, bool advertisement) => verification ? "Thẩm định dự án" : advertisement ? "Quảng cáo" : "Dữ liệu cũ";
+    private static string RefundReasonVi(string reason) => reason switch
+    {
+        VerificationPaymentAdjustments.ExcessRefund => "Hoàn tiền chuyển dư; không hủy thẩm định",
+        VerificationPaymentAdjustments.ClosedRefund => "Hoàn tiền thực nhận của giao dịch đã đóng",
+        VerificationPaymentAdjustments.DuplicateRefund => "Hoàn khoản thanh toán trùng",
+        _ => reason
+    };
     private static decimal Received(Transaction t) => t.PaidAmount ?? (t.Status == PaymentStatus.Success ? t.Amount : 0);
     private static async Task<List<T>> ReportRows<T>(IQueryable<T> query, CancellationToken ct)
     {
@@ -105,7 +112,7 @@ public sealed partial class FinanceService
         var accountIds = withdrawals.Select(w => w.AccountId).Concat(ledger.Select(e => e.AccountId)).Distinct().ToArray();
         var accountNames = await db.UserProfiles.AsNoTracking().Where(p => accountIds.Contains(p.AccountId))
             .Select(p => new { p.AccountId, p.FullName }).ToDictionaryAsync(p => p.AccountId, p => p.FullName, ct);
-        string Name(Guid id) => accountNames.GetValueOrDefault(id) ?? id.ToString();
+        string Name(Guid id) => accountNames.GetValueOrDefault(id) ?? "Không xác định";
 
         var overview = new List<object?[]>
         {
@@ -133,15 +140,15 @@ public sealed partial class FinanceService
 
         var paymentRows = payments.OrderBy(t => t.CreatedAt).Select(t => new object?[]
         {
-            t.Id.ToString(), t.User.FullName, TypeVi(t.VerificationId != null, t.AdvertisementTransaction != null), t.Package.Name,
+            t.User.FullName, TypeVi(t.VerificationId != null, t.AdvertisementTransaction != null), t.Package.Name,
             t.Verification?.Project.Title ?? t.AdvertisementTransaction?.Campaign.Title, t.Amount, Received(t),
             Math.Max(0,t.Amount-Received(t)), Math.Max(0,Received(t)-t.Amount),
             t.RefundTransactions.Where(r => r.Status == PaymentStatus.Success).Sum(r => r.Amount),
-            t.PaymentMethod, t.PaymentRef, PaymentVi(t.Status), DateVi(t.CreatedAt), DateVi(t.PaidAt), t.FailureReason
+            t.PaymentMethod, PaymentVi(t.Status), DateVi(t.CreatedAt), DateVi(t.PaidAt)
         }).ToArray();
         var commissionRows = payments.Where(t => t.VerificationId != null).OrderBy(t => t.CreatedAt).Select(t => new object?[]
         {
-            t.Id.ToString(), t.VerificationId.ToString(), t.Verification?.Project.Title, t.Verification?.ProjectVersion, t.Verification?.FinalizedByUser?.FullName,
+            t.Verification?.Project.Title, t.Verification?.ProjectVersion, t.Verification?.FinalizedByUser?.FullName,
             t.Amount, Received(t), t.AppliedCommissionRate, t.VerificationAssessorAmount,
             t.VerificationAssessorAmount.HasValue ? t.Amount - t.VerificationAssessorAmount : null,
             Settled(t) ? "Đã quyết toán" : acceptedIds.Contains(t.Id) && t.Verification?.FinalizedAt == null ? "Chưa quyết toán (dự kiến)" : "Chưa đủ điều kiện quyết toán",
@@ -149,25 +156,28 @@ public sealed partial class FinanceService
         }).ToArray();
         var refundRows = refunds.OrderBy(r => r.CreatedAt).Select(r => new object?[]
         {
-            r.Id.ToString(), r.TransactionId.ToString(), TypeVi(r.Transaction.VerificationId != null,r.Transaction.AdvertisementTransaction != null),
-            r.Amount, r.Reason, ApprovalVi(r.Approval), PaymentVi(r.Status), r.RefundRef ?? r.ManualBankReference,
-            DateVi(r.CreatedAt), DateVi(r.ReviewedAt), r.Status == PaymentStatus.Success ? DateVi(r.CompletedAt) : "", r.FailureReason
+            TypeVi(r.Transaction.VerificationId != null,r.Transaction.AdvertisementTransaction != null),
+            r.Amount, RefundReasonVi(r.Reason), ApprovalVi(r.Approval), PaymentVi(r.Status),
+            DateVi(r.CreatedAt), DateVi(r.ReviewedAt), r.Status == PaymentStatus.Success ? DateVi(r.CompletedAt) : ""
         }).ToArray();
         var withdrawalRows = withdrawals.OrderBy(w => w.CreatedAt).Select(w => new object?[]
         {
-            w.Id.ToString(), Name(w.AccountId), w.Amount, WithdrawalVi(w.State), w.BankName,
-            w.BankReference, DateVi(w.CreatedAt), DateVi(w.ReviewedAt), DateVi(w.ConfirmedAt), w.RejectionReason ?? w.ReviewReason
+            Name(w.AccountId), w.Amount, WithdrawalVi(w.State), w.BankName,
+            DateVi(w.CreatedAt), DateVi(w.ReviewedAt), DateVi(w.ConfirmedAt), w.RejectionReason ?? w.ReviewReason
         }).ToArray();
         var ledgerRows = ledger.OrderBy(e => e.CreatedAt).Select(e => new object?[]
-        { e.Id.ToString(), Name(e.AccountId), e.Amount, e.SourceReference, e.Reason, DateVi(e.CreatedAt) }).ToArray();
+        { Name(e.AccountId), e.Amount,
+            e.SourceReference.StartsWith(VerificationCommission.WalletReferencePrefix, StringComparison.OrdinalIgnoreCase) ? "Hoa hồng thẩm định" :
+            e.WithdrawalId.HasValue || e.SourceReference.StartsWith("withdrawal:", StringComparison.OrdinalIgnoreCase) ? "Rút tiền" : "Ghi nhận ví",
+            e.Reason, DateVi(e.CreatedAt) }).ToArray();
         return new FinanceReportSheet[]
         {
-            new("Tổng quan tài chính", ["Chỉ số", "Giá trị (VND nếu là tiền)", "Ghi chú"], overview),
-            new("Giao dịch thanh toán", ["Mã giao dịch","Người thanh toán","Loại","Gói","Dự án hoặc chiến dịch","Phải trả","Thực nhận","Thiếu","Thừa","Đã hoàn (lũy kế)","Phương thức","Tham chiếu","Trạng thái","Ngày tạo","Ngày thanh toán","Mã chẩn đoán"],paymentRows),
-            new("Phân chia thẩm định", ["Mã giao dịch","Mã thẩm định","Dự án","Phiên bản","Người hoàn tất","Phí","Thực nhận","Tỷ lệ thẩm định viên (%)","Phần thẩm định viên","Phần nền tảng","Trạng thái quyết toán","Ngày hoàn tất"],commissionRows),
-            new("Hoàn tiền", ["Mã hoàn tiền","Mã giao dịch","Loại","Số tiền","Lý do","Duyệt","Trạng thái","Tham chiếu","Ngày tạo","Ngày duyệt","Ngày hoàn tất","Lỗi"],refundRows),
-            new("Rút tiền", ["Mã yêu cầu","Thẩm định viên","Số tiền","Trạng thái","Ngân hàng","Tham chiếu","Ngày tạo","Ngày duyệt","Ngày chi trả","Ghi chú"],withdrawalRows),
-            new("Biến động ví", ["Mã biến động","Thẩm định viên","Số tiền (+/-)","Nguồn","Lý do","Thời điểm"],ledgerRows)
+            new("Tổng quan", ["Chỉ số", "Giá trị (VND nếu là tiền)", "Ghi chú"], overview),
+            new("Giao dịch thanh toán", ["Người thanh toán","Loại","Gói","Dự án hoặc chiến dịch","Phải trả","Thực nhận","Thiếu","Thừa","Đã hoàn (lũy kế)","Phương thức","Trạng thái","Ngày tạo","Ngày thanh toán"],paymentRows),
+            new("Phân chia thẩm định", ["Dự án","Phiên bản","Người hoàn tất","Phí","Thực nhận","Tỷ lệ thẩm định viên (%)","Phần thẩm định viên","Phần nền tảng","Trạng thái quyết toán","Ngày hoàn tất"],commissionRows),
+            new("Hoàn tiền", ["Loại","Số tiền","Lý do","Duyệt","Trạng thái","Ngày tạo","Ngày duyệt","Ngày hoàn tất"],refundRows),
+            new("Rút tiền", ["Thẩm định viên","Số tiền","Trạng thái","Ngân hàng","Ngày tạo","Ngày duyệt","Ngày chi trả","Ghi chú"],withdrawalRows),
+            new("Biến động ví", ["Thẩm định viên","Số tiền (+/-)","Nguồn","Lý do","Thời điểm"],ledgerRows)
         };
     }, ct);
 }
