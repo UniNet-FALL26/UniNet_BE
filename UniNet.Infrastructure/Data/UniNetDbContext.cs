@@ -836,7 +836,10 @@ public sealed partial class UniNetDbContext(DbContextOptions<UniNetDbContext> op
             e.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<UserProfile>().WithMany().HasForeignKey(x => x.CreatedByUserId).OnDelete(DeleteBehavior.Restrict);
             e.Property(x => x.SnapshotJson).HasColumnType("jsonb").IsRequired();
-            foreach (var property in e.Metadata.GetProperties())
+            // A version's identity is immutable. Its snapshot may be refreshed while
+            // the current assessment cycle is unfinalized (the version service seals
+            // it on a terminal result and creates a new release for subsequent edits).
+            foreach (var property in e.Metadata.GetProperties().Where(p => p.Name != nameof(ProjectVersion.SnapshotJson)))
                 property.SetAfterSaveBehavior(Microsoft.EntityFrameworkCore.Metadata.PropertySaveBehavior.Throw);
         });
         model.Entity<ProjectVerification>(e =>

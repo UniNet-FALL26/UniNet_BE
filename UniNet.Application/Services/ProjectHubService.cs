@@ -166,8 +166,8 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
         var d = p.Details;
         var completedAt = ProjectTimeline.CompletionAt(p);
         var details = new HubDetails { Description = d?.Description, Features = Read<string[]>(d?.Features) ?? [],
-            Results = Read<HubResults>(d?.Results) ?? new(), Documents = Read<HubFile[]>(d?.Documents) ?? [],
-            Media = Read<HubFile[]>(d?.Media) ?? [], Links = Read<HubLink[]>(d?.Links) ?? [],
+            Results = Read<HubResults>(d?.Results) ?? new(), Documents = Resources(d?.Documents),
+            Media = Resources(d?.Media), Links = Read<HubLink[]>(d?.Links) ?? [],
             StartDate = ProjectTimeline.Day(p.CreatedAt),
             ActualEndDate = completedAt.HasValue ? ProjectTimeline.Day(completedAt.Value) : null,
             StartDateIsCreationDate = true, CompletedAt = completedAt };
@@ -187,6 +187,10 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
         try { return JsonSerializer.Deserialize<T>(value, Json); }
         catch (JsonException) { return default; } // Preserve heterogeneous historical JSON in storage.
     }
+    // Older JSON payloads can contain null entries or files without a URL.
+    // Do not pass them to the upload metadata dictionary or the append flow.
+    private static HubFile[] Resources(string? value) => (Read<HubFile[]>(value) ?? [])
+        .Where(file => file != null && !string.IsNullOrWhiteSpace(file.Url)).ToArray();
     internal static string[] Technologies(string? value)
     {
         if (string.IsNullOrWhiteSpace(value)) return [];

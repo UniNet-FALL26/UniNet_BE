@@ -89,7 +89,7 @@ public sealed partial class ProjectHubService
                 "PROJECT_UPLOAD_FORBIDDEN", "Vui lòng chọn tệp do chính bạn tải lên.", 403);
             await VerificationProjectVersions.PrepareEditAsync(db, id, ct, actor.Id);
             var details = p.Details ??= new() { ProjectId = p.Id };
-            var existing = Read<HubFile[]>(kind == "documents" ? details.Documents : details.Media) ?? [];
+            var existing = Resources(kind == "documents" ? details.Documents : details.Media);
             if (existing.Any(item => item.Url == normalized.Url)) return p;
             var files = Files([.. existing, normalized], kind == "documents");
             if (kind == "documents") details.Documents = JsonSerializer.Serialize(files, Json);
