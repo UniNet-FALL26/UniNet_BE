@@ -106,7 +106,7 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
         var actor = await ActorAsync(accountId, false, ct);
         var report = await Reports().AsNoTracking().FirstOrDefaultAsync(r => r.AssignmentId == assignmentId, ct)
             ?? throw NotFound();
-        await AuthorizeReadAsync(report.VerificationAssignment, actor, ct);
+        await AuthorizeReadAsync(report.VerificationAssignment, actor, ct, allowPublicFinal: true);
         return ReportMapping.ToResponse(report);
     }
 
@@ -114,7 +114,7 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
     {
         var actor = await ActorAsync(accountId, false, ct);
         var report = await Reports().AsNoTracking().FirstOrDefaultAsync(r => r.Id == reportId, ct) ?? throw NotFound();
-        await AuthorizeReadAsync(report.VerificationAssignment, actor, ct);
+        await AuthorizeReadAsync(report.VerificationAssignment, actor, ct, allowPublicFinal: true);
         return ReportMapping.ToResponse(report);
     }
 
@@ -157,9 +157,11 @@ public sealed class ReportService(UniNetDbContext db) : IReportService
         return actor;
     }
 
-    private async Task AuthorizeReadAsync(VerificationAssignment a, UserProfile actor, CancellationToken ct) => Require(
+    private async Task AuthorizeReadAsync(VerificationAssignment a, UserProfile actor, CancellationToken ct,
+        bool allowPublicFinal = false) => Require(
         actor.Account.Role == AccountRole.Admin ||
         actor.Account.Role == AccountRole.Assessor && a.AssignedToUserId == actor.Id ||
+        allowPublicFinal && PublicVerificationReportAccess.CanRead(actor.Account.Role, a.ProjectVerification) ||
         (actor.Account.Role is AccountRole.Student or AccountRole.Partner) && await ProjectMembership.IsEffectiveMemberAsync(db, a.ProjectVerification.ProjectId, actor.Id, ct),
         "FORBIDDEN", "You cannot access this report.", 403);
 

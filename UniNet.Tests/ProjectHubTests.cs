@@ -895,10 +895,11 @@ public sealed class ProjectHubTests
     }
 
     [Fact]
-    public async Task PartnerCanReadLegacyVerifiedSummaryWithoutPrivateReportOrSnapshot()
+    public async Task PartnerCanReadLegacyVerifiedReportButNotPrivateSnapshot()
     {
         await using var f = await Fixture.Create();
         var project = await f.Internal();
+        (await f.Db.Projects.SingleAsync(p => p.Id == project.Id)).Status = ProjectStatus.Completed;
         f.Other.Role = AccountRole.Partner;
         f.Third.Role = AccountRole.Assessor;
         await f.Db.SaveChangesAsync();
@@ -930,7 +931,7 @@ public sealed class ProjectHubTests
         Assert.Null(version.CapturedAt);
         Assert.Equal(ProjectVerificationStatus.Verified, version.Result!.Status);
         Assert.Equal(1, version.ProjectVersion);
-        Assert.Empty(version.Result.Reports);
+        Assert.Equal(80m, Assert.Single(version.Result.Reports).Assessment!.TotalScore);
         var memberResult = await f.Service.GetVerifiedVersionAsync(project.Id, f.Owner.Id, default);
         Assert.Equal(80m, Assert.Single(memberResult.Result!.Reports).Assessment!.TotalScore);
 
