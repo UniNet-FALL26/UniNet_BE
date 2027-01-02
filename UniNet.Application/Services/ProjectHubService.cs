@@ -99,7 +99,9 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
     {
         // Apply the same public-project, active-account read policy.
         var current = await GetAsync(id, accountId, ct);
-        var canReadReport = current.IsOwner || current.IsMember;
+        var canReadSnapshot = current.IsOwner || current.IsMember;
+        var canReadReport = canReadSnapshot || PublicVerificationReportAccess.IsPublicCompleted(
+            (ProjectVisibility)current.Visibility, (ProjectStatus)current.Status);
         IQueryable<ProjectVerification> query = db.ProjectVerifications.AsNoTracking();
         if (canReadReport) query = query.Include(v => v.Assignments).ThenInclude(a => a.Report);
         var verification = await query
@@ -109,9 +111,9 @@ public sealed partial class ProjectHubService(UniNetDbContext db)
             .OrderByDescending(v => v.FinalizedAt ?? v.SubmittedAt).ThenByDescending(v => v.CreatedAt).ThenBy(v => v.Id).FirstOrDefaultAsync(ct);
         if (verification == null || verification.Status != ProjectVerificationStatus.Verified)
             throw new ProjectException("VERIFIED_VERSION_NOT_AVAILABLE", "No finalized verified project result is available.", 404);
-        // Historical snapshot/report details are available to the team only. The
-        // outsider's score, assessor and date are provided by GET /project-hub/{id}.
-        var snapshot = canReadReport ? VerificationProjectVersions.Read(verification) : null;
+        // Keep this legacy endpoint's snapshot membership restriction; finalized
+        // reports of public completed projects can now be read by outsiders.
+        var snapshot = canReadSnapshot ? VerificationProjectVersions.Read(verification) : null;
         var result = canReadReport ? ProjectVerificationMapping.ToFinalResponse(verification)
             : new VerificationFinalResultResponse(verification.Status, verification.FinalizedAt, verification.FinalizedByUserId, []);
         return new(verification.Id, snapshot == null ? null : verification.ProjectSnapshotCapturedAt, snapshot,

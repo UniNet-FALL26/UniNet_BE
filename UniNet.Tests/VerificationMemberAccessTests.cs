@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using UniNet.Application;
 using UniNet.Application.DTOs.Projects;
 using UniNet.Application.Services;
+using UniNet.Domain;
 using UniNet.Domain.Entities;
 using UniNet.Domain.Enums;
 using Xunit;
@@ -10,6 +11,69 @@ namespace UniNet.Tests;
 
 public sealed partial class ProjectVerificationTests
 {
+    [Theory]
+    [InlineData(AccountRole.Student, ProjectVerificationStatus.Verified)]
+    [InlineData(AccountRole.Partner, ProjectVerificationStatus.Verified)]
+    [InlineData(AccountRole.Student, ProjectVerificationStatus.Failed)]
+    [InlineData(AccountRole.Partner, ProjectVerificationStatus.Failed)]
+    public async Task OutsiderCanReadFinalReportOfPublicCompletedProjectOnly(AccountRole role, ProjectVerificationStatus outcome)
+    {
+        await using var f = await Fixture.CreateAsync();
+        var data = await PrepareFinalReportAsync(f);
+        var outsider = Fixture.Account("Outsider", role);
+        f.Db.Accounts.Add(outsider);
+        f.Project.Visibility = ProjectVisibility.Public;
+        await f.Db.SaveChangesAsync();
+        var reports = new ReportService(f.Db);
+        await reports.SaveDraftAsync(data.Staff.AccountId, data.Assignment, new(Findings: "Private draft"));
+        await Error("FORBIDDEN", () => f.Service.GetFinalResultAsync(data.Case, outsider.Id));
+        Assert.Equal("FORBIDDEN", (await Assert.ThrowsAsync<ReportException>(() =>
+            reports.GetDraftAsync(outsider.Id, data.Assignment))).Code);
+
+        var submitted = await reports.SubmitAsync(data.Staff.AccountId, FinalReport(data.Assignment, outcome));
+        var result = await f.Service.GetFinalResultAsync(data.Case, outsider.Id);
+        Assert.Equal(outcome, result.Status);
+        Assert.Equal(submitted.Id, Assert.Single(result.Reports).Id);
+        Assert.Equal(submitted.Findings, (await reports.GetDetailAsync(submitted.Id, outsider.Id)).Findings);
+        Assert.Equal(submitted.Assessment!.TotalScore, (await reports.GetCurrentAsync(data.Assignment, outsider.Id)).Assessment!.TotalScore);
+        await Error("FORBIDDEN", () => f.Service.GetDetailAsync(data.Case, outsider.Id));
+        await Error("FORBIDDEN", () => f.Service.GetMyVerificationsAsync(outsider.Id, f.Project.Id));
+        await Error("FORBIDDEN", () => f.Service.CancelAsync(data.Case, outsider.Id, new("Not mine")));
+
+        // Old versions remain readable even when the current version has no result.
+        var hub = new ProjectHubService(f.Db);
+        Assert.Equal(2, (await hub.UpdateAsync(f.Project.Id, f.Owner.Id, new() { Title = "Revised public project" }, default)).Version);
+        Assert.Equal(submitted.Id, Assert.Single((await f.Service.GetFinalResultAsync(data.Case, outsider.Id)).Reports).Id);
+        Assert.Equal(submitted.Id, (await reports.GetCurrentAsync(data.Assignment, outsider.Id)).Id);
+
+        async Task Denied()
+        {
+            await Error("FORBIDDEN", () => f.Service.GetFinalResultAsync(data.Case, outsider.Id));
+            Assert.Equal("FORBIDDEN", (await Assert.ThrowsAsync<ReportException>(() => reports.GetDetailAsync(submitted.Id, outsider.Id))).Code);
+            Assert.Equal("FORBIDDEN", (await Assert.ThrowsAsync<ReportException>(() => reports.GetCurrentAsync(data.Assignment, outsider.Id))).Code);
+        }
+        f.Project.Visibility = ProjectVisibility.Private;
+        await f.Db.SaveChangesAsync();
+        await Denied();
+        f.Project.Visibility = ProjectVisibility.Public;
+        f.Project.Status = ProjectStatus.Hidden;
+        await f.Db.SaveChangesAsync();
+        await Denied();
+        f.Project.Status = ProjectStatus.Active;
+        await f.Db.SaveChangesAsync();
+        await Denied();
+        f.Project.Status = ProjectStatus.Completed;
+        outsider.Status = AccountStatus.Suspended;
+        await f.Db.SaveChangesAsync();
+        Assert.Equal("ACCOUNT_INACTIVE", (await Assert.ThrowsAsync<ProjectVerificationException>(() =>
+            f.Service.GetFinalResultAsync(data.Case, outsider.Id))).Code);
+        Assert.Equal("FORBIDDEN", (await Assert.ThrowsAsync<ReportException>(() => reports.GetDetailAsync(submitted.Id, outsider.Id))).Code);
+        f.Project.Visibility = ProjectVisibility.Private;
+        await f.Db.SaveChangesAsync();
+        // Team access is unaffected by project visibility.
+        Assert.Equal(submitted.Id, (await reports.GetDetailAsync(submitted.Id, f.Owner.Id)).Id);
+    }
+
     [Fact]
     public async Task ActiveMemberCanReadVerificationButCannotRegisterOrChangeBooking()
     {

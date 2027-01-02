@@ -196,7 +196,15 @@ public sealed class ProjectVerificationService(UniNetDbContext db, IConfiguratio
     public async Task<VerificationFinalResultResponse> GetFinalResultAsync(Guid verificationId, Guid accountId,
         CancellationToken ct = default)
     {
-        var verification = await GetOwnedVerificationAsync(verificationId, accountId, false, ct, allowMembers: true);
+        var profile = await GetActiveProfileAsync(accountId, ct);
+        // Result-only read: do not expose or load the private booking/payment detail.
+        var verification = await db.ProjectVerifications.AsNoTracking()
+            .Include(v => v.Project).Include(v => v.Assignments).ThenInclude(a => a.Report)
+            .AsSplitQuery().FirstOrDefaultAsync(v => v.Id == verificationId, ct)
+            ?? throw new ProjectVerificationException("VERIFICATION_NOT_FOUND", "Verification request not found.", 404);
+        Require(PublicVerificationReportAccess.CanRead(profile.Account.Role, verification) ||
+            await IsActiveMemberAsync(verification.ProjectId, profile.Id, ct),
+            "FORBIDDEN", "You do not have access to this verification.", 403);
         return ProjectVerificationMapping.ToFinalResponse(verification)
             ?? throw new ProjectVerificationException("VERIFICATION_RESULT_NOT_AVAILABLE", "No report or final result is available yet.", 404);
     }
